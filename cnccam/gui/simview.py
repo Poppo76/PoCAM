@@ -43,6 +43,16 @@ def fmt(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+def _box_mesh(x, y, z, w, h, d):
+    """En kloss (spännjärn) som trianglar."""
+    v = np.array([[x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z],
+                  [x, y, z + d], [x + w, y, z + d], [x + w, y + h, z + d], [x, y + h, z + d]],
+                 float)
+    f = np.array([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
+                  [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
+    return gl.MeshData(vertexes=v, faces=f)
+
+
 class SimulationView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -245,6 +255,14 @@ class SimulationView(QWidget):
             box.translate(0, 0, -s.thickness)
             self.view.addItem(box)
             self.static_items.append(box)
+            # Spännjärnen (hinder) som orange klossar på materialet
+            for c in (getattr(self, "clamps", None) or []) if not self.flip else []:
+                item = gl.GLMeshItem(meshdata=_box_mesh(c["x"], c["y"], 0.0, c["w"], c["h"],
+                                                        c["z"]),
+                                     color=(1.0, 0.55, 0.15, 0.85), smooth=False,
+                                     shader="shaded")
+                self.view.addItem(item)
+                self.static_items.append(item)
         # Verktyget
         self.tool_item = gl.GLMeshItem(meshdata=gl.MeshData.cylinder(rows=1, cols=24,
                                        radius=[1.5, 1.5], length=25),

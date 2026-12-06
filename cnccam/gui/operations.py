@@ -196,6 +196,13 @@ class OperationPanel(QWidget):
         self.adapt_feed = QCheckBox("Anpassa matningen efter ingreppet")
         self.overhang = QCheckBox("Gå ut över materialets kanter")
         self.ramp_angle = dspin(3, 0.5, 45, 0.5, 1, " °")
+        self.lead_in = QCheckBox("Mjuk in- och utkörning (båge)")
+        self.lead_radius = dspin(0, 0, 50, 0.5, 2, " mm")
+        self.lead_radius.setSpecialValueText("Automatiskt")
+        self.corner_relief = QComboBox()
+        from ..edges import RELIEF_NAMES
+        for k, v in RELIEF_NAMES.items():
+            self.corner_relief.addItem(v, k)
         self.rest = QComboBox()
         self.chamfer_width = dspin(1, 0.05, 20, 0.1, 2)
         self.direction = QComboBox()
@@ -262,6 +269,17 @@ class OperationPanel(QWidget):
         row("ramp", "Nedgång", self.ramp, "Fräsen går snett ner längs banan i stället för "
             "rakt ner. Skonsamt för fräsen och maskinen.")
         row("ramp_angle", "Rampvinkel", self.ramp_angle)
+        row("lead_in", "In-/utkörning", self.lead_in,
+            "Fräsen går ner ute i spillet och glider in mot konturen i en båge, och ut\n"
+            "i en båge när varvet är klart. Då blir det inget märke på kanten där\n"
+            "fräsen gick ner. Gäller utsida och insida (inte på linjen).")
+        row("lead_radius", "Bågradie", self.lead_radius,
+            "Bågens radie. Automatiskt = fräsens diameter. Får bågen inte plats (t.ex. i\n"
+            "ett litet hål) blir den mindre, eller utelämnas.")
+        row("corner_relief", "Hörnfrigång", self.corner_relief,
+            "En rund fräs lämnar en radie i innerhörnen. Med hörnfrigång fräses en liten\n"
+            "urgröpning så att en fyrkantig del (tapp, hylla, lock) passar ända in.\n"
+            "Dogbone: diagonalt in i hörnet. T-bone: rakt ut i änden, långsidorna förblir raka.")
         row("overhang", "Planing", self.overhang,
             "Där fickan når materialets kant går fräsen ut över kanten, så att ingen list\n"
             "blir kvar. Sätts när man klickar på en plan yta i 3D-modellen.")
@@ -290,6 +308,9 @@ class OperationPanel(QWidget):
         self.ramp.toggled.connect(self._store)
         self.adapt_feed.toggled.connect(self._store)
         self.overhang.toggled.connect(self._store)
+        self.lead_in.toggled.connect(self._store)
+        self.lead_radius.valueChanged.connect(self._store)
+        self.corner_relief.currentIndexChanged.connect(self._store)
         self.tool.currentIndexChanged.connect(self._tool_changed)
         self.name.editingFinished.connect(self._store)
 
@@ -572,6 +593,10 @@ class OperationPanel(QWidget):
         self.adapt_feed.setChecked(getattr(op, "adapt_feed", True))
         self.overhang.setChecked(bool(getattr(op, "overhang", False)))
         self.ramp_angle.setValue(op.ramp_angle)
+        self.lead_in.setChecked(bool(getattr(op, "lead_in", False)))
+        self.lead_radius.setValue(float(getattr(op, "lead_radius", 0.0) or 0.0))
+        self.corner_relief.setCurrentIndex(
+            max(0, self.corner_relief.findData(getattr(op, "corner_relief", "off") or "off")))
         self.chamfer_width.setValue(op.chamfer_width)
         self.direction.setCurrentIndex(max(0, self.direction.findData(op.direction)))
         self.boundary.setCurrentIndex(max(0, self.boundary.findData(getattr(op, "boundary", "model"))))
@@ -596,9 +621,10 @@ class OperationPanel(QWidget):
         self.rest.setCurrentIndex(idx)
         visible = {
             PROFILE: {"side", "stepdown", "climb", "allowance", "tabs", "tab_width", "tab_height",
-                      "feed", "ramp", "ramp_angle", "adapt_feed"},
+                      "feed", "ramp", "ramp_angle", "adapt_feed", "lead_in", "lead_radius",
+                      "corner_relief"},
             POCKET: {"stepdown", "stepover", "climb", "allowance", "feed", "ramp", "ramp_angle",
-                     "rest", "strategy", "adapt_feed", "overhang"},
+                     "rest", "strategy", "adapt_feed", "overhang", "corner_relief"},
             DRILL: {"peck", "stepdown"},
             VCARVE: {"stepdown", "climb", "feed"},
             CHAMFER: {"chamfer_width", "climb", "feed", "ramp", "ramp_angle"},
@@ -616,7 +642,7 @@ class OperationPanel(QWidget):
         if not self.advanced:
             # Enkelt läge: bara det viktigaste
             keep = {"tool", "shapes", "side", "depth", "tabs", "chamfer_width", "strategy", "face",
-                    "passes"}
+                    "passes", "lead_in", "corner_relief"}
             if getattr(op, "overhang", False):
                 keep |= {"overhang"}
             if op.kind == FINISH3D:
@@ -673,6 +699,9 @@ class OperationPanel(QWidget):
         op.adapt_feed = self.adapt_feed.isChecked()
         op.overhang = self.overhang.isChecked()
         op.ramp_angle = self.ramp_angle.value()
+        op.lead_in = self.lead_in.isChecked()
+        op.lead_radius = self.lead_radius.value()
+        op.corner_relief = self.corner_relief.currentData() or "off"
         op.chamfer_width = self.chamfer_width.value()
         op.direction = self.direction.currentData() or "x"
         op.boundary = self.boundary.currentData() or "model"

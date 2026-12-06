@@ -224,6 +224,11 @@ class Operation:
     # Ficka: fräs ut över materialets kanter där fickan når kanten (planing ner
     # till en nivå, t.ex. efter klick på en plan yta i 3D-modellen)
     overhang: bool = False
+    # Profil: mjuk in- och utkörning i en kvartsbåge (inget märke där fräsen går ner)
+    lead_in: bool = False
+    lead_radius: float = 0.0     # bågens radie, mm (0 = automatiskt: fräsens diameter)
+    # Ficka och profil: hörnfrigång i innerhörn, "off", "dogbone" eller "tbone"
+    corner_relief: str = "off"
     enabled: bool = True
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 
@@ -266,6 +271,11 @@ class Project:
     dowel_extra: float = 4.0   # så här djupt ner i offerskivan, mm
     probe_map: dict | None = None   # höjdkarta från sond, se probe.py
     probe_apply: bool = True
+    # Spännjärn (hinder): {"x", "y", "w", "h", "z"} i materialets koordinater
+    # (nedre vänstra hörnet = 0, 0). "z" = höjd över materialets ovansida, mm.
+    clamps: list = field(default_factory=list)
+    clamp_margin: float = 3.0       # avstånd i sidled (XY) som banorna håller, mm
+    clamp_z_margin: float = 3.0     # avstånd ovanför spännjärnen vid förflyttningar, mm
 
     def probe_reference(self) -> tuple[float, float] | None:
         """Höjdkartans första punkt (där Z nollställdes när kartan mättes), i
@@ -312,7 +322,8 @@ class Project:
         p.texts = d.get("texts", [])
         p.operations = [Operation.from_dict(o) for o in d.get("operations", [])]
         for k in ("two_sided", "flip_axis", "dowel_d", "dowel_margin", "dowel_extra",
-                  "probe_map", "probe_apply", "pcb", "drawing_rotation"):
+                  "probe_map", "probe_apply", "pcb", "drawing_rotation",
+                  "clamps", "clamp_margin", "clamp_z_margin"):
             if k in d:
                 setattr(p, k, d[k])
         # Tvåsidig och Runt om kan inte vara på samtidigt (äldre projekt kunde det)
