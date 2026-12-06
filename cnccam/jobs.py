@@ -73,6 +73,7 @@ def compute(snap: Snapshot) -> Result:
     """Räkna fram alla banor. Kastar progress.Cancelled om användaren avbryter."""
     from .feedadapt import adapt_feeds
     from .toolpath import dowel_toolpath, generate, _generate_rotary, check_tool_reach
+    from . import clamps
 
     project, drawing, library, model = snap.project, snap.drawing, snap.library, snap.model
     rep = progress.current()
@@ -101,6 +102,7 @@ def compute(snap: Snapshot) -> Result:
             dowel_warnings = ["Hittar ingen planfräs som är mindre än styrhålen."]
         else:
             dw.dowel = True
+            clamps.check(dw, project)
             toolpaths.append(dw)
             dowel_warnings = dw.warnings
         end()
@@ -134,6 +136,7 @@ def compute(snap: Snapshot) -> Result:
             try:
                 tp = generate(op, tool, drawing, project, model)
                 check_tool_reach(tp)
+                clamps.check(tp, project)
             except progress.Cancelled:
                 raise
             except Exception as e:   # visa i stället för att krascha

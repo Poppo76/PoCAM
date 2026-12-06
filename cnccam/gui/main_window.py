@@ -165,6 +165,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d.selection_moved.connect(self.move_selection)
         self.view2d.figure_drawn.connect(self.add_figure)
         self.view2d.item_double_clicked.connect(self.edit_item_at)
+        self.view2d.clamp_double_clicked.connect(self.edit_clamps)
         self.view2d.delete_pressed.connect(self.delete_selected_items)
         self.view2d.draw_cancelled.connect(lambda: self.set_draw_mode(None))
         self.view2d.can_drag = self.can_drag_selection
@@ -315,6 +316,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         m = mb.addMenu("Projekt")
         for k in ("material", "machine", "model", "tools", "flip", "rotate", "probe"):
             m.addAction(A[k])
+        m.addSeparator()
+        add(m, "Rita spännjärn", lambda: self.set_draw_mode("clamp"), None, "draw_clamp")
+        self.act_clamps = add(m, "Spännjärn …", lambda: self.edit_clamps(), None, "draw_clamp")
 
         m = mb.addMenu("Bearbetning")
         op_acts = []
@@ -1127,6 +1131,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d.set_draw_mode(kind)
         if kind:
             self.tabs.setCurrentWidget(self.view2d)
+            if kind == "clamp":
+                self.statusBar().showMessage(
+                    "Spännjärn: dra med musen från hörn till hörn där spännjärnet sitter. "
+                    "Dubbelklicka på ett spännjärn för höjd och mått. Esc avslutar.", 10000)
+                return
             from ..sketch import KIND_NAMES
             how = "från mitten och ut" if kind == "circle" else "från hörn till hörn" \
                 if kind == "rect" else "från start till slut"
@@ -1134,7 +1143,43 @@ class MainWindow(StlClickMixin, QMainWindow):
                                          "Dubbelklicka på en figur för exakta mått. Esc avslutar.",
                                          10000)
 
+    # ------------------------------------------------------------- spännjärn
+    def _sync_clamps(self):
+        self.view2d.set_clamps(self.project.clamps, self.project.clamp_margin)
+
+    def add_clamp(self, x0: float, y0: float, x1: float, y1: float) -> int | None:
+        """Ett nytt spännjärn från ett drag i ritningen. Returnerar dess nummer (0, 1, …)."""
+        from ..clamps import make_clamp
+        c = make_clamp(x0, y0, x1, y1)
+        if c is None:
+            self.statusBar().showMessage("Spännjärnet blev för litet (minst 1 × 1 mm).", 5000)
+            return None
+        self.project.clamps.append(c)
+        self._sync_clamps()
+        self._mark_dirty()
+        n = len(self.project.clamps)
+        self.statusBar().showMessage(
+            f"Spännjärn {n}: {c['w']:g} × {c['h']:g} mm, {c['z']:g} mm högt. Dubbelklicka "
+            "på det för att ändra höjden. Tryck Generera för att räkna om banorna.", 10000)
+        return n - 1
+
+    def edit_clamps(self, select: int = -1) -> bool:
+        """Lista med spännjärnen: mått, höjd och avstånd. Tar bort med knapparna."""
+        from .clampdialog import ClampDialog
+        dlg = ClampDialog(self.project.clamps, self.project.clamp_margin,
+                          self.project.clamp_z_margin, select, self)
+        if not dlg.exec():
+            return False
+        self.project.clamps = dlg.result_clamps()
+        self.project.clamp_margin = dlg.margin.value()
+        self.project.clamp_z_margin = dlg.z_margin.value()
+        self._sync_clamps()
+        self._mark_dirty()
+        return True
+
     def add_figure(self, kind: str, x0: float, y0: float, x1: float, y1: float):
+        if kind == "clamp":
+            return self.add_clamp(x0, y0, x1, y1)
         from ..sketch import figure_from_drag, describe
         spec = figure_from_drag(kind, x0, y0, x1, y1)
         if spec is None:
@@ -1251,7 +1296,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.draw_buttons = {}
         for k, text, tip in (("line", "Linje", "Rita en linje: dra från start till slut"),
                              ("rect", "Rektangel", "Rita en rektangel: dra från hörn till hörn"),
-                             ("circle", "Cirkel", "Rita en cirkel: dra från mitten och ut")):
+                             ("circle", "Cirkel", "Rita en cirkel: dra från mitten och ut"),
+                             ("clamp", "Spännjärn", "Rita ut ett spännjärn (hinder): dra från "
+                              "hörn till hörn där det sitter. Banorna håller avstånd och "
+                              "programmet varnar vid krock")):
             b = QToolButton(bar)
             b.setText(text)
             b.setIcon(icon("draw_" + k))
@@ -1259,7 +1307,9 @@ class MainWindow(StlClickMixin, QMainWindow):
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setAutoRaise(True)
             b.setCheckable(True)
-            b.setToolTip(tip + ". Dubbelklicka på en figur för exakta mått, Delete tar bort.")
+            b.setToolTip(tip + (". Dubbelklicka på ett spännjärn för höjd och mått."
+                                if k == "clamp" else
+                                ". Dubbelklicka på en figur för exakta mått, Delete tar bort."))
             b.clicked.connect(lambda on, kk=k: self.set_draw_mode(kk if on else None))
             lay.addWidget(b)
             self.draw_buttons[k] = b
@@ -1889,6 +1939,8 @@ class MainWindow(StlClickMixin, QMainWindow):
             tool = last if last and last.type != VBIT else next(
                 (t for t in self.library.tools if t.type != VBIT), self.library.tools[0])
         op = Operation(kind, tool.id, shape_ids=ids, depth=min(1.0, self.project.stock.thickness))
+        if kind == PROFILE:
+            op.lead_in = True        # rena kanter: mjuk in- och utkörning från början
         apply_tool_defaults(op, tool, self.project.material, self.project.machine)
         depths = {shapes[i].depth for i in ids}
         if kind == POCKET and None not in depths:
@@ -2175,6 +2227,7 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def refresh_all(self, fit=False):
         self._sync_mode_actions()
+        self.view2d.set_clamps(self.project.clamps, self.project.clamp_margin)
         self.view2d.set_content(self.drawing, self._view_stock(), fit=fit)
         if self.placed_model is not None:
             s = self._view_stock()
@@ -2271,6 +2324,8 @@ class MainWindow(StlClickMixin, QMainWindow):
                                       flip=self.project.flip_axis)
             else:
                 # Simuleringen visar ovansidan (sida 1)
+                from ..clamps import clamp_list
+                self.simview.clamps = clamp_list(self.project)
                 self.simview.set_data(self._view_stock(),
                                       [tp for tp in shown
                                        if getattr(tp.operation, "face", 1) == 1],

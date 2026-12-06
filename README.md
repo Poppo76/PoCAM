@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.2
+# POcam 2.3
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -108,7 +108,7 @@ Programmet frågar vad bilden ska bli:
 
 ### Enkelt och avancerat läge
 
-Som standard visas bara det viktigaste: verktyg, former, djup och hållflikar. Bocka i
+Som standard visas bara det viktigaste: verktyg, former, djup, hållflikar, in-/utkörning och hörnfrigång. Bocka i
 **Visa avancerade inställningar** för matning, varvtal, riktning, sidsteg med mera.
 
 **Nollpunkt:** väljs under *Material och maskin*. X/Y kan ligga i något av materialets fyra hörn
@@ -119,6 +119,34 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.3 (rena kanter, tajta hörn och spännjärn):
+- **Mjuk in- och utkörning (båge) på profiler.** Fräsen går ner en bit ut i spillmaterialet och
+  glider in mot konturen i en kvartsbåge som möter väggen tangentiellt, och ut i en båge när
+  varvet är klart. Då blir det inget märke på kanten där fräsen gick ner. Med *Rampa ner* på
+  går nedgången längs bågen. Nya profiler har det påslaget; det finns i enkelt läge som
+  *In-/utkörning*, och bågens radie ställs in i avancerat läge (*Automatiskt* = fräsens
+  diameter). Gäller utsida och insida. Får bågen inte plats (t.ex. i ett litet hål) görs den
+  mindre, eller så går fräsen ner som vanligt och du får en varning. Bågen läggs mitt på en
+  rak sida och aldrig på en hållflik.
+- **Hörnfrigång (dogbone/T-bone)** för fickor och profiler. En rund fräs lämnar alltid en radie
+  i innerhörnen; med hörnfrigång fräses en liten urgröpning så att en fyrkantig del (tapp,
+  hylla, lock) går ända in. *Dogbone* går diagonalt in i hörnet, *T-bone* rakt ut i änden
+  (längs den längre sidan) så att långsidorna förblir raka. Bara riktiga hörn (skarpare än
+  135°) får frigång, inte cirklar och bågar. På en profil på utsidan får delens inåtgående
+  hörn frigång. Fungerar med vanlig strategi (inte adaptiv eller restmaterial).
+- **Spännjärn som hinder.** Rita ut var spännjärnen sitter med knappen **Spännjärn** i
+  ritningen (dra från hörn till hörn), eller under *Projekt › Spännjärn …*. Dubbelklicka på
+  ett spännjärn för att ändra mått och höjd eller ta bort det. Sedan
+  - håller fickorna avståndet till dem i sidled (standard 3 mm från fräsens kant),
+  - lyfts förflyttningar som annars skulle gå genom eller nära ett spännjärn till
+    spännjärnets höjd + 3 mm, även mellan bearbetningarna, i början av G-koden och på väg hem,
+  - varnar programmet med **KROCK** om en bana går in i ett spännjärn (t.ex. en utskärning
+    rakt igenom det) och med en vanlig varning om den bara kommer för nära,
+  - syns spännjärnen som orange klossar i simuleringen.
+
+  Spännjärnen räknas i materialets koordinater (nedre vänstra hörnet = 0, 0) och sparas i
+  projektet. De gäller inte för Runt om.
 
 Nytt i 2.2 (inget gammalt ligger kvar i vyn):
 - **En ny fil ersätter den gamla helt.** Förut låg den gamla filen kvar när man öppnade en ny:
@@ -718,8 +746,10 @@ Från 0.1:
 - Import av DXF (linjer, polylinjer, bågar, cirklar, splines, ellipser, block) och SVG
 - Lösa linjer kopplas ihop automatiskt till slutna former
 - Verktygsbibliotek (planfräs, kulfräs, V-fräs) som sparas mellan projekt
-- Profil: utsida, insida, på linjen, med- eller motfräsning, hållflikar, lämna material
-- Ficka med öar, offset-banor inifrån och ut
+- Profil: utsida, insida, på linjen, med- eller motfräsning, hållflikar, lämna material,
+  mjuk in- och utkörning (båge), hörnfrigång (dogbone/T-bone)
+- Ficka med öar, offset-banor inifrån och ut, hörnfrigång (dogbone/T-bone)
+- Spännjärn som hinder: banorna håller avstånd i XY och Z, varning vid krock
 - Borrning med stegborrning (GRBL saknar G83, så det skrivs som vanliga rörelser)
 - G-kod för GRBL 1.1 med varvtal omräknat till S-värde ($30)
 - 2D- och 3D-vy, beräknad körtid, varningar
@@ -763,6 +793,8 @@ venv/bin/python -m pytest
 | `cnccam/gui/view3d.py`, `cnccam/gui/stlclick.py` | 3D-vyn (klick, vyer, vändning) och menyn med förslag |
 | `cnccam/materials.py` | Material och skärdata |
 | `cnccam/strategies.py` | V-carve, fasning, spiralborrning, ramp, restmaterial |
+| `cnccam/edges.py` | Mjuk in- och utkörning (båge) och hörnfrigång (dogbone/T-bone) |
+| `cnccam/clamps.py`, `cnccam/gui/clampdialog.py` | Spännjärn: avstånd, lyft över dem och krockvarning |
 | `cnccam/text.py` | Text till former (Qt-typsnitt) |
 | `cnccam/gui/wizard.py` | Guiden |
 

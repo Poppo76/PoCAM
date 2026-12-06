@@ -945,7 +945,35 @@
 "Centimeter": "Centimetres",
 "Tum": "Inches",
 "Meter": "Metres",
-"✓ 1:1, samma mått som i STL-filen.": "✓ 1:1, same dimensions as in the STL file."
+"✓ 1:1, samma mått som i STL-filen.": "✓ 1:1, same dimensions as in the STL file.",
+"Mjuk in- och utkörning (båge)": "Smooth lead-in and lead-out (arc)",
+"Automatiskt": "Automatic",
+"In-/utkörning": "Lead-in/out",
+"Bågradie": "Arc radius",
+"Hörnfrigång": "Corner relief",
+"Dogbone (diagonalt in i hörnet)": "Dogbone (diagonally into the corner)",
+"T-bone (rakt ut i änden)": "T-bone (straight out at the end)",
+"Fräsen går ner ute i spillet och glider in mot konturen i en båge, och ut\ni en båge när varvet är klart. Då blir det inget märke på kanten där\nfräsen gick ner. Gäller utsida och insida (inte på linjen).": "The bit plunges out in the waste and glides onto the contour in an arc, and\noff in an arc when the lap is done. That leaves no mark on the edge where\nthe bit went down. Applies to outside and inside (not on the line).",
+"Bågens radie. Automatiskt = fräsens diameter. Får bågen inte plats (t.ex. i\nett litet hål) blir den mindre, eller utelämnas.": "The radius of the arc. Automatic = the bit diameter. If the arc does not fit\n(e.g. in a small hole) it is made smaller, or left out.",
+"En rund fräs lämnar en radie i innerhörnen. Med hörnfrigång fräses en liten\nurgröpning så att en fyrkantig del (tapp, hylla, lock) passar ända in.\nDogbone: diagonalt in i hörnet. T-bone: rakt ut i änden, långsidorna förblir raka.": "A round bit leaves a radius in inside corners. With corner relief a small\nrecess is milled so that a square part (tenon, shelf, lid) fits all the way in.\nDogbone: diagonally into the corner. T-bone: straight out at the end, the long sides stay straight.",
+"Hörnfrigång: inga innerhörn hittades (bara rundade eller trubbiga hörn).": "Corner relief: no inside corners found (only rounded or obtuse corners).",
+"Hörnfrigång görs bara med vanlig strategi (inte adaptiv eller restmaterial). Lägg till en vanlig ficka eller en profil på insidan.": "Corner relief only works with the normal strategy (not adaptive or rest material). Add a normal pocket or an inside profile.",
+"Fickan når in till ett spännjärn: den delen fräses inte. Flytta spännjärnet om allt ska fräsas.": "The pocket reaches a clamp: that part is not milled. Move the clamp if everything should be milled.",
+"Spännjärn": "Clamps",
+"Rita spännjärn": "Draw clamps",
+"Spännjärn …": "Clamps …",
+"Rita ut ett spännjärn (hinder): dra från hörn till hörn där det sitter. Banorna håller avstånd och programmet varnar vid krock. Dubbelklicka på ett spännjärn för höjd och mått.": "Draw a clamp (obstacle): drag from corner to corner where it sits. The toolpaths keep their distance and the program warns of collisions. Double-click a clamp for height and size.",
+"Spännjärn: dra med musen från hörn till hörn där spännjärnet sitter. Dubbelklicka på ett spännjärn för höjd och mått. Esc avslutar.": "Clamps: drag with the mouse from corner to corner where the clamp sits. Double-click a clamp for height and size. Esc ends.",
+"Spännjärnet blev för litet (minst 1 × 1 mm).": "The clamp is too small (at least 1 × 1 mm).",
+"Rita ut spännjärnen med knappen Spännjärn i ritningen (dra från hörn till hörn), eller lägg till dem här. Fickor håller avståndet till dem, förflyttningar lyfts över dem och programmet varnar om en bana går in i dem.": "Draw the clamps with the Clamps button in the drawing (drag from corner to corner), or add them here. Pockets keep their distance, rapid moves are lifted over them and the program warns if a toolpath runs into them.",
+"Höjd över materialet": "Height above the stock",
+"Lägg till": "Add",
+"Ta bort markerat": "Remove selected",
+"Ta bort alla": "Remove all",
+"Så här långt från spännjärnet håller sig fräsens kant i sidled": "The edge of the bit stays this far from the clamp sideways",
+"Förflyttningar över ett spännjärn går så här högt över det": "Rapid moves over a clamp go this high above it",
+"Avstånd i sidled (XY)": "Distance sideways (XY)",
+"Avstånd ovanför (Z)": "Distance above (Z)"
 },
 "templates": [
 [
@@ -1655,6 +1683,30 @@
 [
 "Modellen blir {0} × {1} mm och {2} mm djup.",
 "The model will be {0} × {1} mm and {2} mm deep."
+],
+[
+"Mjuk in- och utkörning fick inte plats på {0} kontur(er): där går fräsen ner som vanligt.",
+"Smooth lead-in/out did not fit on {0} contour(s): there the bit plunges as usual."
+],
+[
+"KROCK: banan går in i spännjärn {0}. Flytta spännjärnet eller ändra bearbetningen.",
+"COLLISION: the toolpath runs into clamp {0}. Move the clamp or change the operation."
+],
+[
+"Banan går närmare spännjärn {0} än {1} mm.",
+"The toolpath comes closer to clamp {0} than {1} mm."
+],
+[
+"Spännjärn {0}: {1} × {2} mm, {3} mm högt. Banorna håller {4} mm avstånd. Dubbelklicka för att ändra eller ta bort.",
+"Clamp {0}: {1} × {2} mm, {3} mm high. The toolpaths keep {4} mm away. Double-click to change or remove."
+],
+[
+"Spännjärn {0}: {1} × {2} mm, {3} mm högt. Dubbelklicka på det för att ändra höjden. Tryck Generera för att räkna om banorna.",
+"Clamp {0}: {1} × {2} mm, {3} mm high. Double-click it to change the height. Press Generate to recalculate the toolpaths."
+],
+[
+"Spännjärn {0} × {1} mm",
+"Clamp {0} × {1} mm"
 ]
 ]
 }

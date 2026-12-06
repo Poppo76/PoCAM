@@ -296,11 +296,16 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
     # Flytta alla koordinater så att de räknas från vald nollpunkt
     ox, oy, oz = project.stock.origin()
     out.append("G21 G90 G17 G94 G54")      # mm, absolut, XY-plan, mm/min, arbetskoordinater
-    out.append(f"G0 Z{_fmt(m.safe_z - oz)}")
+    # Spännjärn: första förflyttningen (från okänt läge) går över dem
+    from .clamps import clear_height, safe_rapid
+    start_z = max(m.safe_z, clear_height(project) or m.safe_z)
+    if start_z > m.safe_z:
+        out.append(_comment(f"Spannjarn: forsta forflyttningen pa Z{_fmt(start_z - oz)}"))
+    out.append(f"G0 Z{_fmt(start_z - oz)}")
 
     current_s = None
-    last = {"X": None, "Y": None, "Z": _fmt(m.safe_z - oz), "f": None, "g": "G0"}
-    pos = [None, None, m.safe_z - oz]
+    last = {"X": None, "Y": None, "Z": _fmt(start_z - oz), "f": None, "g": "G0"}
+    pos = [None, None, start_z - oz]
     mode = toolchange or getattr(m, "toolchange", "files")
     order = []
     for tp in toolpaths:
@@ -366,6 +371,11 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
         while k < len(mv):
             a = mv[k]
             if a.kind == RAPID:
+                if pos[0] is not None:
+                    # Förflyttning mellan banor (eller till verktygsbytet): över spännjärnen
+                    for x, y, z in safe_rapid(project, (pos[0] + ox, pos[1] + oy, pos[2] + oz),
+                                              (a.x, a.y, a.z), tp.tool.diameter / 2):
+                        emit("G0", x - ox, y - oy, z - oz)
                 if after_change and _fmt(a.z - oz) != last["Z"]:
                     # Efter bytet: först i sidled på bytehöjden, sedan ner
                     emit("G0", a.x - ox, a.y - oy, pos[2])
@@ -391,7 +401,11 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
                 for q in pts[1:]:
                     emit("G1", *q, f=a.f)
             k = e + 1
-    out.append(f"G0 Z{_fmt(m.safe_z - oz)}")
+    end_z = m.safe_z
+    if pos[0] is not None and safe_rapid(project, (pos[0] + ox, pos[1] + oy, m.safe_z),
+                                         (ox, oy, m.safe_z), tool.diameter / 2):
+        end_z = clear_height(project)      # hemresan till X0 Y0 går över spännjärnen
+    out.append(f"G0 Z{_fmt(end_z - oz)}")
     out.append("M5")
     out.append("G0 X0 Y0")
     out.append("M2")
