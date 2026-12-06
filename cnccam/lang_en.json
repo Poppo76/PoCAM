@@ -1,0 +1,1660 @@
+{
+"statics": {
+"Tvåsidig: materialet vänds till sida 2, som när du vänder det över styrstiften.\nAv: materialet ligger still och fräsen kommer underifrån på sida 2.": "Two-sided: the stock is flipped to side 2, as when you flip it over the dowel pins.\nOff: the stock stays put and the bit comes from below on side 2.",
+"Runt om är påslaget. Det stängs av när du slår på tvåsidig fräsning (bara det ena går åt gången).": "All around is on. It is turned off when you turn on two-sided milling (only one at a time).",
+"Tvåsidig fräsning är påslagen. Den stängs av när du slår på Runt om (bara det ena går åt gången).": "Two-sided milling is on. It is turned off when you turn on All around (only one at a time).",
+"Materialet": "The stock",
+"Längd (X)": "Length (X)",
+"Bredd (Y)": "Width (Y)",
+"Anpassa materialet efter ritningen": "Fit the stock to the drawing",
+"Längd och bredd = det som ska fräsas + plats för styrhålen på två kanter och 5 mm på de andra. Allt läggs sedan mitt på materialet.": "Length and width = what is milled + room for the dowel holes on two edges and 5 mm on the others. Everything is then centred on the stock.",
+"Öppna en ritning eller lägg till en text först.": "Open a drawing or add a text first.",
+"Runt om stängdes av (tvåsidig är påslagen).": "All around was turned off (two-sided is on).",
+"Tvåsidig stängdes av (Runt om är påslaget).": "Two-sided was turned off (All around is on).",
+"Rita": "Draw",
+"Linje": "Line",
+"Rektangel": "Rectangle",
+"Cirkel": "Circle",
+"Rita en linje: dra från start till slut. Dubbelklicka på en figur för exakta mått, Delete tar bort.": "Draw a line: drag from start to end. Double-click a shape for exact dimensions, Delete removes it.",
+"Rita en rektangel: dra från hörn till hörn. Dubbelklicka på en figur för exakta mått, Delete tar bort.": "Draw a rectangle: drag from corner to corner. Double-click a shape for exact dimensions, Delete removes it.",
+"Rita en cirkel: dra från mitten och ut. Dubbelklicka på en figur för exakta mått, Delete tar bort.": "Draw a circle: drag from the centre outwards. Double-click a shape for exact dimensions, Delete removes it.",
+"X (vänster)": "X (left)",
+"Y (nederkant)": "Y (bottom)",
+"Hörnradie": "Corner radius",
+"Mitt X": "Centre X",
+"Mitt Y": "Centre Y",
+"Diameter": "Diameter",
+"Start X": "Start X",
+"Start Y": "Start Y",
+"Slut X": "End X",
+"Slut Y": "End Y",
+"Vinkel": "Angle",
+"Bara texter och ritade figurer kan tas bort här. Former från filen tas bort i ritprogrammet.": "Only texts and drawn shapes can be removed here. Shapes from the file are removed in the drawing program.",
+"Flytta allt på materialet: dra med musen eller använd piltangenterna (Skift = 10 mm, Ctrl = 0,1 mm). Är en text eller figur markerad flyttas bara den. Markerade texter och figurer kan också dras direkt": "Move everything on the stock: drag with the mouse or use the arrow keys (Shift = 10 mm, Ctrl = 0.1 mm). If a text or shape is selected, only that moves. Selected texts and shapes can also be dragged directly",
+"från mitten och ut": "from the centre outwards",
+"från hörn till hörn": "from corner to corner",
+"från start till slut": "from start to end",
+"Tema": "Theme",
+"Mörkt": "Dark",
+"Ljust": "Light",
+"Temat byts nästa gång POcam startas.": "The theme changes the next time POcam starts.",
+"Fickan är för liten för verktyget.": "The pocket is too small for the tool.",
+"Satt i fräsen med spetsen några mm över plattan": "Put the bit in with the tip a few mm above the plate",
+"Lägg touch plate under och fäst klämman. Tryck Start": "Place the touch plate underneath and attach the clip. Press Start",
+"Ta bort touch plate och klämman, tryck Start": "Remove the touch plate and the clip, press Start",
+"Runt om: kor vy 1, 2 ... i ordning. Mellan vyerna: vrid stangen ett kvarts varv mot dig, nolla X mot anden, Y mot framkanten och Z pa ovansidan": "Rotary: run view 1, 2 ... in order. Between views: turn the bar a quarter turn towards you, zero X at the end, Y at the front edge and Z on the top",
+"Z foljer hojdkartan fran sonden. Nollstall inte Z igen!": "Z follows the height map from the probe. Do not zero Z again!",
+"Steg och upprepa (%SR) stöds inte och hoppas över.": "Step and repeat (%SR) is not supported and is skipped.",
+"Blockaperturer (%AB) stöds inte.": "Block apertures (%AB) are not supported.",
+"Låtsas-CNC (GRBL 1.1) för att testa sändning": "Fake CNC (GRBL 1.1) for testing sending",
+"bara text, inget fönster": "text only, no window",
+"snabbare än verkligheten, t.ex. 10": "faster than reality, e.g. 10",
+"Tryck Ctrl+C för att avsluta.": "Press Ctrl+C to quit.",
+"   -> error:9 (låst av larm, skicka $X)": "   -> error:9 (locked by alarm, send $X)",
+"== Frånkopplad": "== Disconnected",
+"!! Återställd under rörelse -> ALARM:3 (lås upp med $X)": "!! Reset during motion -> ALARM:3 (unlock with $X)",
+"|| M0: pausar, väntar på Fortsätt (~)": "|| M0: pausing, waiting for Resume (~)",
+"|> Fortsätter": "|> Resuming",
+"!! Mjuk återställning (nödstopp)": "!! Soft reset (emergency stop)",
+"Från GRBL ($$). Används för tidsberäkningen och för att begränsa nedmatningen.": "From GRBL ($$). Used for the time estimate and to limit the plunge rate.",
+"Glapp i skruven/muttern. Runda hål får platta sidor där axeln byter riktning.\nMät: jogga mot en kant med papper (0,01 mm) tills pappret kläms. Jogga sedan\ntillbaka 0,01 mm i taget och räkna stegen tills pappret släpper = glappet.\n0 = ingen kompensation. Typiskt 0,02–0,15 mm på en 3018.": "Play in the lead screw/nut. Round holes get flat sides where the axis reverses.\nMeasure: jog towards an edge with paper (0.01 mm) until the paper is pinched. Then jog\nback 0.01 mm at a time and count the steps until the paper is released = the backlash.\n0 = no compensation. Typically 0.02–0.15 mm on a 3018.",
+"Ta bort": "Delete",
+" % av diametern": " % of diameter",
+"t.ex. köpt hos …, för akryl": "e.g. bought from …, for acrylic",
+"Skärlängd (höjd på skäret)": "Flute length (cutting height)",
+"Utstick (under spännhylsan)": "Stickout (below the collet)",
+"Antal skär": "Number of flutes",
+"V-fräs": "V-bit",
+"Matning nedåt": "Plunge rate",
+"Skärdjup per varv": "Depth per pass",
+"Hur lång den skärande delen är. Fräser du djupare än så gnider skaftet mot materialet.": "How long the cutting part is. If you cut deeper than that, the shank rubs against the material.",
+"Hur långt fräsen sticker ut under spännhylsan. Djupare än så kan du inte fräsa utan att hylsan tar i.": "How far the bit sticks out below the collet. You cannot cut deeper than that without the collet touching.",
+"Tips för 3018 i trä/plast: 3.175 mm planfräs, 10 000 varv, 300–600 mm/min, 0.5–1 mm skärdjup. I aluminium: 100–200 mm/min, 0.1–0.2 mm.": "Tips for a 3018 in wood/plastic: 3.175 mm flat end mill, 10,000 rpm, 300–600 mm/min, 0.5–1 mm depth. In aluminium: 100–200 mm/min, 0.1–0.2 mm.",
+"Gör materialet lika stort som ritningen plus 5 mm marginal": "Make the stock as large as the drawing plus a 5 mm margin",
+"Lägg ritningen mitt på materialet": "Put the drawing in the middle of the stock",
+"Den punkt på materialet där du nollställer X och Y på maskinen": "The point on the stock where you zero X and Y on the machine",
+"Ovansidan är vanligast. Undersidan är bra om materialets tjocklek varierar och du nollar mot offerskivan.": "The top is most common. The bottom is good if the stock thickness varies and you zero against the spoilboard.",
+"Matning och skärdjup räknas ut automatiskt efter materialet": "Feed and depth of cut are calculated automatically from the material",
+"Lägg till, klona och ändra material": "Add, clone and edit materials",
+"Bredd (X)": "Width (X)",
+"Djup (Y)": "Depth (Y)",
+"Mellan former inom materialet lyfts fräsen bara så här högt. Höj den om spännjärn eller skruvar sticker upp ovanför materialet.": "Between shapes inside the stock the bit only lifts this high. Raise it if clamps or screws stick up above the stock.",
+"Måste stämma med GRBL $30 (skriv $$ i Candle/UGS för att se det).\nSäkrast: samma som maxvarvet. Är $30 lägre begränsar GRBL\nS-värdet till fullt varv ändå.": "Must match GRBL $30 (type $$ in Candle/UGS to see it).\nSafest: the same as the max rpm. If $30 is lower, GRBL limits\nthe S value to full speed anyway.",
+"Varje bit av banan får egen matning: högre där fräsen bara tar en\nsmal remsa (spånförtunning), lägre där den plötsligt går i fullt\nspår. Programmet mäter ingreppet mot materialet som är kvar.": "Each piece of the path gets its own feed: higher where the bit only takes a\nnarrow strip (chip thinning), lower where it suddenly cuts a full\nslot. The program measures the engagement against the remaining material.",
+"Högst så många gånger verktygets matning vid smalt ingrepp.\n1,0 = höj aldrig. 10 % sidsteg behöver 1,67× för rätt spåntjocklek.": "At most this many times the tool feed at narrow engagement.\n1.0 = never raise. 10 % stepover needs 1.67× for the right chip thickness.",
+"Matning i fullt spår mitt i en lättare bana (t.ex. första varvet\ni en ficka eller ett inre hörn), i procent av verktygets matning.\n100 % = sänk aldrig. Profiler som hela vägen går i fullt spår\nsänks inte.": "Feed in a full slot in the middle of a lighter path (e.g. the first pass\nof a pocket or an inside corner), as a percentage of the tool feed.\n100 % = never lower. Profiles that are in a full slot all the way\nare not lowered.",
+"Maskin (GRBL)": "Machine (GRBL)",
+"Lägg till, klona och ändra maskiner": "Add, clone and edit machines",
+"Spara som ny …": "Save as new …",
+"Spara inställningarna nedan som en egen maskin i biblioteket": "Save the settings below as your own machine in the library",
+"GRBL kan inte byta verktyg själv. En fil per verktyg: byt fräs och nollställ Z mellan filerna. Z-probe: en fil som pausar, mäter den nya fräsen med touch plate och fortsätter.": "GRBL cannot change tools by itself. One file per tool: change the bit and zero Z between the files. Z probe: one file that pauses, measures the new bit with a touch plate and continues.",
+"Mät din touch plate med skjutmått": "Measure your touch plate with calipers",
+"Säker höjd": "Safe height",
+"Lyfthöjd mellan former": "Lift height between shapes",
+"GRBL $30 (S för fullt varv)": "GRBL $30 (S for full speed)",
+"Väntetid efter spindelstart": "Wait after spindle start",
+"Matning efter ingrepp": "Feed by engagement",
+"  Högst höjning": "  Max increase",
+"  I fullt spår": "  In a full slot",
+"Arbetsområde X": "Work area X",
+"Arbetsområde Y": "Work area Y",
+"Arbetsområde Z": "Work area Z",
+"Spara maskin": "Save machine",
+"Namn på maskinen:": "Name of the machine:",
+"Modellens egen höjd": "The model's own height",
+"Skala modellen så att den får plats med 3 mm marginal": "Scale the model so it fits with a 3 mm margin",
+"Djup (höjd på reliefen)": "Depth (height of the relief)",
+"Vrid (runt Z)": "Rotate (around Z)",
+"Avstånd från ovansidan": "Distance from the top",
+"\n⚠ Den är större än materialet.": "\n⚠ It is larger than the stock.",
+"\n⚠ Den är djupare än materialet är tjockt.": "\n⚠ It is deeper than the stock is thick.",
+"Utsticket är kortare än skärlängden – en del av skäret sitter i hylsan.": "The stickout is shorter than the flute length – part of the flutes is inside the collet.",
+"Skaftet är mycket smalare än skäret – stämmer måtten?": "The shank is much narrower than the cutter – are the dimensions right?",
+"Ny fräs": "New bit",
+"Material och maskin": "Material and machine",
+"Öppna en ritning först": "Open a drawing first",
+"CNC-fräs": "CNC machine",
+"Tvåsidig fräsning": "Two-sided milling",
+"Höger-vänster (vänd runt Y-axeln)": "Left-right (flip around the Y axis)",
+"Upp-ner (vänd runt X-axeln)": "Upside down (flip around the X axis)",
+"Vänd materialet": "Flip the stock",
+"Avstånd från kanten": "Distance from the edge",
+"Djup i offerskivan": "Depth into the spoilboard",
+"Runt om": "Rotary",
+"Fräs runt om": "Mill all around",
+"4 sidor (runt om)": "4 sides (all around)",
+"2 sidor (ovan och under)": "2 sides (top and bottom)",
+"Hur långt under stångens mitt varje sida fräser, så att sidorna möts utan en kant.": "How far below the centre of the bar each side cuts, so that the sides meet without a ridge.",
+"Stångens tvärsnitt (höjd i Y = tjocklek i Z).": "Cross-section of the bar (height in Y = thickness in Z).",
+"En fyrkantig pinne längs stångens mittlinje som håller delen kvar i ändarna tills alla sidor är frästa. Sågas av och putsas efteråt.": "A square peg along the centre line of the bar that holds the part at the ends until all sides are cut. Saw it off and sand afterwards.",
+"Stångens tvärsnitt": "Bar cross-section",
+"Stångens längd": "Bar length",
+"Överlapp förbi mitten": "Overlap past the centre",
+"Hållpinne i ändarna": "Holding peg at the ends",
+"Visa i 2D/3D/Simulera": "Show in 2D/3D/Simulate",
+"Höjdkarta med sond": "Height map with probe",
+"1. Mätfil": "1. Probe file",
+"0 när klämman sitter direkt på kopparytan eller folien. Mäter du ovanpå touch plate: plattans tjocklek.": "0 when the clip is directly on the copper or foil. If you probe on top of a touch plate: the plate thickness.",
+"Hur långt under förväntad yta sonden letar innan den ger upp.": "How far below the expected surface the probe searches before giving up.",
+"Avstånd mellan punkter": "Distance between points",
+"Kontakt ovanpå platta": "Contact on top of plate",
+"Sök så här långt ner": "Search this far down",
+"Spara mätfil …": "Save probe file …",
+"2. Mätresultat": "2. Probe results",
+"Klistra in loggen här, t.ex.\n[PRB:-120.000,-80.000,-31.234:1]\n…": "Paste the log here, e.g.\n[PRB:-120.000,-80.000,-31.234:1]\n…",
+"Öppna loggfil …": "Open log file …",
+"Läs in": "Load",
+"Ta bort mätningen": "Delete the measurement",
+"Kompensera Z i G-koden med höjdkartan": "Compensate Z in the G-code with the height map",
+"Spara mätfil": "Save probe file",
+"Öppna logg": "Open log",
+"Text (*.txt *.log);;Alla filer (*)": "Text (*.txt *.log);;All files (*)",
+"<b>Så gör du</b><ol><li>Ge materialet en kant runt delen (minst styrhålets avstånd + halva diametern) och skruva fast det på en offerskiva.</li><li>Välj <b>Sida 2</b> på de bearbetningar som ska fräsas från undersidan. Rita formerna som de syns ovanifrån, programmet speglar dem.</li><li>Kör filen för <b>sida 1</b>. Den börjar med två styrhål rakt igenom materialet och ner i offerskivan.</li><li>Lossa materialet, stick stift (t.ex. borrar eller pinnar med samma diameter) i hålen i offerskivan och vänd materialet över stiften enligt vändaxeln nedan.</li><li>Nollställ <b>bara Z</b> på den nya ovansidan (X och Y ska vara kvar) och kör filen för <b>sida 2</b>.</li></ol>": "<b>How to</b><ol><li>Leave a border of stock around the part (at least the dowel distance + half the diameter) and screw it to a spoilboard.</li><li>Choose <b>Side 2</b> for the operations that are cut from the bottom. Draw the shapes as seen from above, the program mirrors them.</li><li>Run the file for <b>side 1</b>. It starts with two dowel holes straight through the stock and into the spoilboard.</li><li>Release the stock, put pins (e.g. drill bits or dowels of the same diameter) in the holes in the spoilboard and flip the stock over the pins along the flip axis below.</li><li>Zero <b>only Z</b> on the new top (X and Y stay) and run the file for <b>side 2</b>.</li></ol>",
+"Höger-vänster: hålen sitter vid vänster och höger kant, på mitten. Upp-ner: vid nedre och övre kant. Vänd alltid runt samma axel, annars blir sida 2 spegelvänd. Hålen borras med den minsta planfräsen som används, med spiral om hålet är större än fräsen.": "Left-right: the holes are at the left and right edges, in the middle. Upside down: at the bottom and top edges. Always flip around the same axis, otherwise side 2 is mirrored. The holes are drilled with the smallest flat end mill in use, helically if the hole is larger than the bit.",
+"För kretskort och fin gravyr: maskinen känner på ytan i ett rutnät och G-koden följer sedan ytan, så att djupet blir lika överallt.<ol><li>Sätt klämman på fräsen. Lägg den andra kabeln (eller touch plate-kabeln) på kopparytan, eller på en aluminiumfolie på materialet.</li><li>Kör fräsen till nollpunkten i X och Y, och ungefär 5–10 mm över ytan.</li><li>Spara och kör <b>mätfilen</b>. Den nollställer Z vid första punkten.</li><li>Kopiera loggen från Candle/UGS (raderna med <b>PRB</b>) och klistra in nedan. Tryck <b>Läs in</b>.</li><li>Spara G-koden och kör den <b>utan att nollställa Z igen</b>.</li></ol>": "For PCBs and fine engraving: the machine touches the surface in a grid and the G-code then follows the surface, so the depth is the same everywhere.<ol><li>Put the clip on the bit. Put the other lead (or the touch plate lead) on the copper, or on aluminium foil on the stock.</li><li>Move the bit to the origin in X and Y, about 5–10 mm above the surface.</li><li>Save and run the <b>probe file</b>. It zeroes Z at the first point.</li><li>Copy the log from Candle/UGS (the lines with <b>PRB</b>) and paste it below. Press <b>Load</b>.</li><li>Save the G-code and run it <b>without zeroing Z again</b>.</li></ol>",
+"Ingen mätfil": "No probe file",
+"Spara och kör mätfilen först.": "Save and run the probe file first.",
+"✔ Höjdkarta inläst: ": "✔ Height map loaded: ",
+"Mätfilen är sparad. Kör den och klistra in loggen.": "The probe file is saved. Run it and paste the log.",
+"Ingen mätning ännu.": "No measurement yet.",
+"Kunde inte läsa loggen": "Could not read the log",
+"Ljusa delar blir höga, mörka blir djupa. Fräses med <b>3D grov</b> och <b>3D finish</b> (kulfräs). Passar foton, ansikten och mönster.": "Light parts become high, dark parts deep. Cut with <b>3D rough</b> and <b>3D finish</b> (ball end mill). Suits photos, faces and patterns.",
+"Tunn skiva som visar bilden när ljus lyser igenom. Mörkt blir tjockt, ljust blir tunt. Använd ljust plastmaterial (t.ex. vit akryl eller Corian), 3–4 mm tjockt, och en liten kulfräs.": "A thin plate that shows the picture when light shines through. Dark becomes thick, light becomes thin. Use light-coloured plastic (e.g. white acrylic or Corian), 3–4 mm thick, and a small ball end mill.",
+"Mörka delar blir slutna konturer (som en DXF). Sedan väljer du <b>V-carve</b>, <b>Ficka</b> eller <b>Profil</b> som vanligt. Passar loggor, text och svartvita bilder.": "Dark parts become closed contours (like a DXF). Then choose <b>V-carve</b>, <b>Pocket</b> or <b>Profile</b> as usual. Suits logos, text and black-and-white images.",
+"Minsta avstånd mellan punkterna i modellen. Ungefär finishens sidsteg räcker.": "Smallest distance between the points in the model. About the finishing stepover is enough.",
+"Mjukar upp bilden lite så att brus och pixelkanter inte syns.": "Smooths the image a little so that noise and pixel edges do not show.",
+"Vänd (mörkt högt)": "Invert (dark high)",
+"Hur mycket konturerna får förenklas. Mindre = noggrannare, men fler punkter.": "How much the contours may be simplified. Smaller = more accurate, but more points.",
+"Mindre fläckar än så här tas bort (damm och brus i bilden).": "Spots smaller than this are removed (dust and noise in the image).",
+"Minsta fläck": "Smallest spot",
+"Bilden är större än materialet. Materialet görs större.": "The image is larger than the stock. The stock is made larger.",
+"Djupet är större än materialets tjocklek. Materialet görs tjockare.": "The depth is larger than the stock thickness. The stock is made thicker.",
+"Konturer för V-carve, ficka eller profil": "Contours for V-carve, pocket or profile",
+"Vänd (mörkt blir högt)": "Invert (dark becomes high)",
+"Vänd (ljust blir tjockt)": "Invert (light becomes thick)",
+"Ta de ljusa delarna i stället för de mörka": "Take the light parts instead of the dark ones",
+"Inbyggt material: det kan ändras men inte tas bort. Återställ ger tillbaka programmets värden. Vill du ha båda: tryck Klona.": "Built-in material: it can be edited but not deleted. Reset restores the program's values. Want both: press Clone.",
+"Inbyggd maskin: den kan ändras men inte tas bort. Återställ ger tillbaka programmets värden. Vill du ha båda: tryck Klona.": "Built-in machine: it can be edited but not deleted. Reset restores the program's values. Want both: press Clone.",
+"Måste stämma med $30 i GRBL": "Must match $30 in GRBL",
+"Matning jämfört med en vanlig 3018": "Feed compared with a normal 3018",
+"Hur mycket snabbare maskinen tål att fräsa. 1,0 = en vanlig 3018 med 775-motor.": "How much faster the machine can cut. 1.0 = a normal 3018 with a 775 motor.",
+"Skärdjup jämfört med en vanlig 3018": "Depth compared with a normal 3018",
+"Hur mycket djupare maskinen tål att skära per varv": "How much deeper the machine can cut per pass",
+"Ny maskin": "New machine",
+"Färg i simuleringen": "Colour in the simulation",
+"Gör en kopia av det markerade att ändra i": "Make a copy of the selected one to edit",
+"Återställ": "Reset",
+"Tillbaka till programmets inbyggda värden": "Back to the program's built-in values",
+"   (ändrad)": "   (modified)",
+"Hur tjock spåna varje skär tar per varv, för en 3,175 mm fräs.\nMindre fräsar får automatiskt mindre. Matning = spånbelastning × skär × varvtal.": "How thick a chip each flute takes per revolution, for a 3.175 mm bit.\nSmaller bits automatically get less. Feed = chip load × flutes × rpm.",
+"Hur djupt fräsen går per varv, i procent av fräsens diameter": "How deep the bit goes per pass, as a percentage of the bit diameter",
+"Högsta matning": "Max feed",
+"Matningen blir aldrig högre än så här (för en vanlig 3018;\nmaskinens faktor kan höja den)": "The feed never gets higher than this (for a normal 3018;\nthe machine factor can raise it)",
+"Varvtal (utan maskin)": "Spindle speed (without machine)",
+"Används bara om ingen maskinprofil finns; annars maskinens maxvarv": "Only used if there is no machine profile; otherwise the machine's max rpm",
+" mm/skär": " mm/flute",
+" % av matningen": " % of the feed",
+"Skicka till maskinen": "Send to the machine",
+"Sök portar": "Find ports",
+"Stoppar rörelse och spindel direkt (mjuk återställning, Ctrl-X).\nAnvänd maskinens strömbrytare om något verkligen går fel.": "Stops motion and spindle at once (soft reset, Ctrl-X).\nUse the machine's power switch if something really goes wrong.",
+"Sond: ingen kontakt": "Probe: no contact",
+"Avbryt joggning": "Cancel jog",
+"X och Y = 0": "X and Y = 0",
+"Åk till X0 Y0": "Go to X0 Y0",
+"Touch plattans tjocklek. Sparas och används varje gång Z mäts.": "Thickness of the touch plate. Saved and used every time Z is measured.",
+"Mät Z med touch plate": "Measure Z with touch plate",
+"Lägg plattan på materialet under fräsen och fäst klämman på fräsen.\nFräsen söker nedåt tills den får kontakt och nollställer Z.": "Put the plate on the stock under the bit and attach the clip to the bit.\nThe bit moves down until it makes contact and zeroes Z.",
+"Lås upp ($X)": "Unlock ($X)",
+"Hemkör ($H)": "Home ($H)",
+"Hjälp att sätta X/Y …": "Help setting X/Y …",
+"Nolla X och Y mot materialets kanter (med fräsens radie och papper inräknat), eller mitt emellan två kanter.": "Zero X and Y against the edges of the stock (with the bit radius and paper included), or midway between two edges.",
+"Hämta banorna": "Load the paths",
+"Läs in de aktuella verktygsbanorna igen": "Load the current toolpaths again",
+"%p %  (rad %v av %m)": "%p %  (line %v of %m)",
+"▶ Fortsätt": "▶ Resume",
+"Höjdkarta med sond (PCB, gravyr)": "Height map with probe (PCB, engraving)",
+"Mät ytan": "Probe the surface",
+"Klämman på fräsen, kabeln på kopparen eller en folie. Ställ fräsen några mm över ytan vid nollpunkten. Mätningen nollställer Z och höjdkartan läses in automatiskt.": "The clip on the bit, the lead on the copper or a foil. Place the bit a few mm above the surface at the origin. The measurement zeroes Z and the height map is loaded automatically.",
+"Skriv ett kommando, t.ex. $$ eller G0 Z5, och tryck Enter": "Type a command, e.g. $$ or G0 Z5, and press Enter",
+"Anslut till maskinen först.": "Connect to the machine first.",
+"nollad här": "zeroed here",
+"\n\nOBS: det är längre än materialet. Nollpunkten ser fel ut, sätt X och Y igen hellre än att åka dit.": "\n\nNOTE: that is further than the stock. The origin looks wrong, set X and Y again rather than going there.",
+"NÖDSTOPP. Spindeln och rörelsen har stoppats. Kontrollera maskinen. Positionen kan vara fel: nollställ igen innan du startar.": "EMERGENCY STOP. The spindle and motion have stopped. Check the machine. The position may be wrong: zero again before you start.",
+"Höjdkartan är inläst och G-koden följer nu ytan. Nollställ inte Z. Ta bort klämman och tryck Hämta banorna, sedan Starta.": "The height map is loaded and the G-code now follows the surface. Do not zero Z. Remove the clip and press Load the paths, then Start.",
+"Sätt X och Y": "Set X and Y",
+"1. Fräsen står över nollpunkten": "1. The bit is above the origin",
+"X och Y = 0 här": "X and Y = 0 here",
+"2. Fräsen nuddar kanten (pappersmetoden)": "2. The bit touches the edge (paper method)",
+"Vanligt kopieringspapper är ca 0,1 mm. 0 om du inte använder papper.": "Ordinary copy paper is about 0.1 mm. 0 if you do not use paper.",
+"3. Mitt emellan två kanter": "3. Midway between two edges",
+"Kontroll: åk till X0 Y0": "Check: go to X0 Y0",
+"Lyfter till säker höjd och åker till nollpunkten, så att du kan se att den stämmer.": "Lifts to the safe height and moves to the origin, so you can see that it is right.",
+"Ingen port": "No port",
+"Välj eller skriv in porten.": "Choose or type the port.",
+"Koppla från": "Disconnect",
+"Maskinen måste vara ansluten och redo (inte larm eller rörelse).": "The machine must be connected and ready (not alarm or moving).",
+"== Återställer GRBL (krävs efter gränsbrytare) och låser upp": "== Resetting GRBL (needed after a limit switch) and unlocking",
+"Upplåst. Positionen kan ha tappats: jogga bort från brytaren och sätt X, Y och Z igen innan du startar.": "Unlocked. The position may have been lost: jog away from the switch and set X, Y and Z again before you start.",
+"Hemkörning är avstängd": "Homing is disabled",
+"Sonden har redan kontakt": "The probe already has contact",
+"Sonden visar kontakt fast fräsen inte rör plattan. Kontrollera att klämman inte rör plattan eller materialet.": "The probe shows contact although the bit is not touching the plate. Check that the clip is not touching the plate or the stock.",
+"Inget att köra": "Nothing to run",
+"Lägg till en bearbetning först.": "Add an operation first.",
+"Maskinen är inte redo": "The machine is not ready",
+"Stoppa jobbet? Det kan inte fortsätta efteråt utan att börja om.": "Stop the job? It cannot continue afterwards without starting over.",
+"Maskinen måste vara Redo (Idle).": "The machine must be Ready (Idle).",
+"Ingen höjdkarta": "No height map",
+" Vänd materialet över styrstiften.": " Flip the stock over the dowel pins.",
+"Klart! Vänta tills spindeln stannat innan du tar ut delen.": "Done! Wait until the spindle has stopped before you take out the part.",
+"Jogga så att fräsens mitt står precis över punkten. Snabbt, men bara på ögonmått (ca ±0,5 mm).": "Jog so that the centre of the bit is exactly above the point. Quick, but only by eye (about ±0.5 mm).",
+"Stäng av spindeln. Lägg ett papper mot materialets kant och jogga fräsen mot pappret med 0,1 mm-steg tills pappret precis kläms fast. Fräsen ska stå <b>utanför</b> materialet, lite under ovansidan. Fräsens radie och pappret räknas in, så nollan hamnar där den ska vara enligt projektet.": "Turn off the spindle. Put a piece of paper against the edge of the stock and jog the bit towards the paper in 0.1 mm steps until the paper is just pinched. The bit should be <b>outside</b> the stock, a little below the top. The bit radius and the paper are included, so the zero ends up where it should be according to the project.",
+"Fräsens diameter": "Bit diameter",
+"Nudda ena kanten och tryck, nudda andra kanten och tryck, och sätt sedan mitten. Noggrannast, och materialets mått behöver inte stämma exakt. Fräsens radie och pappret tar ut varandra. Sätter axeln så att mitten blir materialets mitt.": "Touch one edge and press, touch the other edge and press, then set the middle. Most accurate, and the stock dimensions do not have to be exact. The bit radius and the paper cancel out. Sets the axis so that the middle becomes the middle of the stock.",
+"Nollpunkten är materialets <b>mitt</b>: använd helst steg 3 nedan (mitt emellan två kanter). Här räcker det också med <b>en X-kant och en Y-kant</b> om materialets mått stämmer.": "The origin is the <b>middle</b> of the stock: preferably use step 3 below (midway between two edges). <b>One X edge and one Y edge</b> are also enough here if the stock dimensions are right.",
+"✖ Fräsen står kvar på första kanten. Jogga till den andra kanten först och tryck sedan.": "✖ The bit is still at the first edge. Jog to the other edge first and then press.",
+"Kunde inte ansluta": "Could not connect",
+"Hemkörning är avstängd i maskinen ($22=0).": "Homing is disabled in the machine ($22=0).",
+"Kör mot gränsbrytarna ($H).": "Run to the limit switches ($H).",
+"Maskin: ": "Machine: ",
+"Sond: KONTAKT": "Probe: CONTACT",
+"två kvarts varv (ett halvt)": "two quarter turns (half a turn)",
+"ett kvarts varv": "a quarter turn",
+"X och Y nollställda här": "X and Y zeroed here",
+"Vänster kant": "Left edge",
+"Höger kant": "Right edge",
+"Främre kant": "Front edge",
+"Inga kanter mätta ännu (maskinkoordinater).": "No edges measured yet (machine coordinates).",
+"Jobbet körs": "The job is running",
+"Koppla från mitt i jobbet? Maskinen stannar efter det som redan skickats.": "Disconnect in the middle of the job? The machine stops after what has already been sent.",
+"\n\nHemköra nu?": "\n\nHome now?",
+" (övre kanten i bilden).": " (the top edge in the picture).",
+" Jogga sedan bort från brytaren och sätt X, Y och Z igen.": " Then jog away from the switch and set X, Y and Z again.",
+"  →  tryck Fortsätt.": "  →  press Resume.",
+"<p><b>Ny?</b> Tryck på den gröna knappen <b>★ Guide</b> så hjälper programmet dig steg för steg.</p>\n<b>Så här fräser du en del själv</b><ol>\n<li><b>Öppna</b> – välj en DXF- eller SVG-fil, en STL-fil för 3D, eller en bild (relief, litofan eller konturer av en logga).</li>\n<li><b>Material</b> – välj material och ange storlek och tjocklek. Matning och skärdjup räknas ut automatiskt.</li>\n<li><b>Markera former</b> i 2D-vyn (klick, Ctrl-klick eller dra en ruta). Under <b>Markera</b>\n finns snabbval: bara yttre konturer, bara hål, alla cirklar, liknande (t.ex. alla hål med samma\n diameter) och per lager. Håll Shift för att lägga till i markeringen.</li>\n<li>Lägg till en bearbetning: <b>Profil</b> (skär ut eller gravera), <b>Ficka</b> (fräs ur en yta),\n <b>Borra</b> (hål, stora hål med spiral), <b>V-carve</b> (gravyr med V-fräs, snyggt för text),\n <b>Fasa</b> (snedda kanter), eller för 3D: <b>3D grov</b> och sedan <b>3D fin</b>.\n Med <b>+ Text…</b> skriver du text som kan fräsas. Utan markering väljs lämpliga former automatiskt.</li>\n<li>Ställ in djup, verktyg och hållflikar och tryck <b>Generera</b> (Ctrl+R) för att räkna fram\n banorna, som i en slicer. Ändrade bearbetningar får ⟳ i listan. Med <b>+</b> och <b>−</b>\n lägger du till eller tar bort markerade former i en bearbetning.</li>\n<li><b>Simulera</b> (F5) visar hur materialet fräses bort. Röda prickar betyder att en\n snabbförflyttning går genom material.</li>\n<li><b>Exportera G-kod</b> och kör filen i t.ex. Candle eller UGS.</li></ol>\n<b>Nollpunkt:</b> väljs under Material och maskin (standard: nedre vänstra hörnet och\n materialets ovansida). Den visas som en vit prick med röd X- och grön Y-pil.\n Kör maskinen dit och nollställ X, Y och Z innan du startar.<br>\n<b>Ordning:</b> lägg hål och fickor före utskärningen så att delen sitter fast.<br>\n<b>Skicka:</b> kör G-koden direkt på maskinen via USB. Testa först med låtsas-CNC:n\n (lattas_cnc_windows.bat), port socket://localhost:23000.<br>\n<b>Adaptiv ficka:</b> välj Strategi = Adaptiv i en ficka för grovfräsning med jämn belastning.<br>\n<b>Tvåsidig:</b> knappen Tvåsidig lägger till styrhål. Välj Sida 2 på det som fräses från undersidan.<br>\n<b>Vrid:</b> knapparna uppe till vänster i ritningen, eller R (medurs) och Shift+R (moturs), vrider allt på materialet.<br>\n<b>Kretskort:</b> öppna en Gerber-fil (eller välj Ett kretskort i guiden). Isolering,\n borrning per hålstorlek och utskärning skapas själva.<br>\n<b>Sond:</b> mät ytan (PCB, gravyr) så att G-koden följer den. Kräver probe-klämma och kabel.<br>\n<b>Mus:</b> scrollhjul zoomar, mitten- eller högerknapp panorerar. I 3D roterar vänsterknappen.": "<p><b>New?</b> Press the green <b>★ Guide</b> button and the program helps you step by step.</p>\n<b>Milling a part yourself</b><ol>\n<li><b>Open</b> – choose a DXF or SVG file, an STL file for 3D, or an image (relief, lithophane or the contours of a logo).</li>\n<li><b>Material</b> – choose the material and enter its size and thickness. Feed and depth of cut are calculated automatically.</li>\n<li><b>Select shapes</b> in the 2D view (click, Ctrl-click or drag a box). Under <b>Select</b>\n there are shortcuts: only outer contours, only holes, all circles, similar (e.g. all holes with the same\n diameter) and per layer. Hold Shift to add to the selection.</li>\n<li>Add an operation: <b>Profile</b> (cut out or engrave), <b>Pocket</b> (clear an area),\n <b>Drill</b> (holes, large holes helically), <b>V-carve</b> (engraving with a V-bit, nice for text),\n <b>Chamfer</b> (bevelled edges), or for 3D: <b>3D rough</b> and then <b>3D finish</b>.\n With <b>+ Text…</b> you type text that can be milled. Without a selection, suitable shapes are chosen automatically.</li>\n<li>Set depth, tool and tabs and press <b>Generate</b> (Ctrl+R) to calculate\n the paths, like in a slicer. Changed operations get ⟳ in the list. With <b>+</b> and <b>−</b>\n you add or remove selected shapes in an operation.</li>\n<li><b>Simulate</b> (F5) shows how the material is cut away. Red dots mean that a\n rapid move goes through material.</li>\n<li><b>Export G-code</b> and run the file in e.g. Candle or UGS.</li></ol>\n<b>Origin:</b> chosen under Material (default: the lower left corner and\n the top of the stock). It is shown as a white dot with a red X and a green Y arrow.\n Move the machine there and zero X, Y and Z before you start.<br>\n<b>Order:</b> put holes and pockets before the cut-out so that the part stays in place.<br>\n<b>Send:</b> runs the G-code directly on the machine over USB. Test first with the fake CNC\n (lattas_cnc_windows.bat), port socket://localhost:23000.<br>\n<b>Adaptive pocket:</b> choose Strategy = Adaptive in a pocket for roughing with an even load.<br>\n<b>Two-sided:</b> the Two-sided button adds dowel holes. Choose Side 2 for what is cut from the bottom.<br>\n<b>Rotate:</b> the buttons at the top left of the drawing, or R (clockwise) and Shift+R (counter-clockwise), rotate everything on the stock.<br>\n<b>PCB:</b> open a Gerber file (or choose A circuit board in the guide). Isolation,\n drilling per hole size and the cut-out are created automatically.<br>\n<b>Probe:</b> measure the surface (PCB, engraving) so that the G-code follows it. Needs a probe clip and lead.<br>\n<b>Mouse:</b> the scroll wheel zooms, the middle or right button pans. In 3D the left button rotates.",
+"<p><b>Höjdkarta:</b> G-koden följer den uppmätta ytan. Nollställ <b>inte</b> Z efter mätningen, och kör med samma fräs som du mätte med.</p>": "<p><b>Height map:</b> the G-code follows the measured surface. Do <b>not</b> zero Z after the measurement, and run with the same bit you measured with.</p>",
+"<p>Kör filerna i ordning. Mellan filerna: byt fräs och nollställ <b>bara Z</b> igen (X och Y ska vara kvar).</p>": "<p>Run the files in order. Between the files: change the bit and zero <b>only Z</b> again (X and Y stay).</p>",
+"Avbryt beräkningen. Banorna från förra gången ligger kvar.": "Cancel the calculation. The paths from last time stay.",
+"Steg för steg: från fil till färdig G-kod": "Step by step: from file to finished G-code",
+"Börja om med ett tomt projekt": "Start over with an empty project",
+"Öppna": "Open",
+"Ritning (DXF, SVG), 3D-modell (STL), bild, Gerber eller projekt": "Drawing (DXF, SVG), 3D model (STL), image, Gerber or project",
+"Spara projektet": "Save the project",
+"Material, storlek, tjocklek och nollpunkt": "Material, size, thickness and origin",
+"Maskinen: GRBL-inställningar, arbetsområde, verktygsbyte och glapp": "The machine: GRBL settings, work area, tool change and backlash",
+"Storlek, djup och vridning på 3D-modellen": "Size, depth and rotation of the 3D model",
+"Fräsa från båda sidor: styrhål och spegling": "Mill from both sides: dowel holes and mirroring",
+"Fräsa en 3D-modell runt om: stången vrids för hand ett kvarts varv per sida": "Mill a 3D model all around: the bar is turned by hand a quarter turn per side",
+"Höjdkarta: mät ytan med sonden och låt G-koden följa den (PCB, gravyr)": "Height map: measure the surface with the probe and let the G-code follow it (PCB, engraving)",
+"Räkna fram verktygsbanorna (som Slice i en 3D-skrivare). Ändringar räknas inte om förrän du trycker här.": "Calculate the toolpaths (like Slice in a 3D printer). Changes are not recalculated until you press here.",
+"Visa hur materialet fräses bort": "Show how the material is cut away",
+"Spara G-kod": "Save G-code",
+"Filen som maskinen kör": "The file the machine runs",
+"Skicka G-koden direkt till maskinen via USB (i stället för att spara fil)": "Send the G-code directly to the machine over USB (instead of saving a file)",
+"Så här gör du": "How to",
+"Markera former: yttre konturer, hål, cirklar, lager …": "Select shapes: outer contours, holes, circles, layers …",
+"Slutna former som inte ligger inuti någon annan form": "Closed shapes that are not inside another shape",
+"Bara inre konturer (hål)": "Only inner contours (holes)",
+"Öppna linjer": "Open lines",
+"Liknande som markerade": "Similar to selected",
+"Samma typ och storlek, t.ex. alla hål med samma diameter": "Same type and size, e.g. all holes with the same diameter",
+"Vill du lämna det nuvarande projektet? Osparade ändringar försvinner.": "Do you want to leave the current project? Unsaved changes are lost.",
+"Öppna ritning": "Open drawing",
+"Vrid allt 90° moturs (åt vänster)": "Rotate everything 90° counter-clockwise (left)",
+"Vrid allt 90° medurs (åt höger)": "Rotate everything 90° clockwise (right)",
+"Vinkel …": "Angle …",
+"Vrid allt en valfri vinkel": "Rotate everything by any angle",
+"Visa allt": "Show everything",
+"Vrid allt så här många grader (plus = moturs, minus = medurs):": "Rotate everything this many degrees (plus = counter-clockwise, minus = clockwise):",
+"Öppna projekt": "Open project",
+"Banorna är klara": "The paths are ready",
+"Beräkningen misslyckades": "The calculation failed",
+"Avbrutet. Banorna från förra gången ligger kvar.": "Cancelled. The paths from last time stay.",
+"⟳ Ändrat: tryck Generera (Ctrl+R)": "⟳ Changed: press Generate (Ctrl+R)",
+"   ·   Höjdkarta: på": "   ·   Height map: on",
+"   ·   Tvåsidig": "   ·   Two-sided",
+"  ·  ⚠ Materialet är större än maskinens arbetsområde": "  ·  ⚠ The stock is larger than the machine's work area",
+"höger-vänster": "left-right",
+"<p><b>Verktygsbyte med Z-probe:</b> vid varje byte stannar spindeln och maskinen åker till bytesplatsen och pausar. Sätt i nästa fräs, lägg touch plate under den och fäst klämman, tryck <b>Start/Resume</b>. Maskinen mäter fräsen och pausar igen: ta bort plattan och klämman och tryck Start/Resume.<br>Prova proben en gång innan, utan fräsning, så att du vet att den fungerar.</p>": "<p><b>Tool change with Z probe:</b> at each change the spindle stops and the machine moves to the change position and pauses. Insert the next bit, put the touch plate under it and attach the clip, press <b>Start/Resume</b>. The machine measures the bit and pauses again: remove the plate and the clip and press Start/Resume.<br>Try the probe once beforehand, without cutting, so you know it works.</p>",
+"Markera först en form, t.ex. ett hål.": "Select a shape first, e.g. a hole.",
+"Kretskort: välj en Gerber-fil (de andra lagren hittas själv)": "PCB: choose a Gerber file (the other layers are found automatically)",
+"Hittade inga linjer eller kurvor i filen.": "Found no lines or curves in the file.",
+"Det finns inget att vrida.": "There is nothing to rotate.",
+"Stängs av Runt om först: där vrids modellen med knappen Runt om.": "Turn off Rotary first: there the model is rotated with the Rotary button.",
+"Ingen text": "No text",
+"Spara projekt": "Save project",
+"Ingen 3D-modell": "No 3D model",
+"Öppna en STL-fil först.": "Open an STL file first.",
+"Ingen ritning": "No drawing",
+"Öppna en DXF-, SVG- eller STL-fil först.": "Open a DXF, SVG or STL file first.",
+"Inga former": "No shapes",
+"Markera de former som ska fräsas.": "Select the shapes to be cut.",
+"Inga former markerade": "No shapes selected",
+"Markera former i 2D-vyn först (Ctrl-klick för flera).": "Select shapes in the 2D view first (Ctrl-click for several).",
+"Klicka på former för att markera (Ctrl-klick för flera)": "Click shapes to select them (Ctrl-click for several)",
+"Räknar …": "Calculating …",
+"Inget att exportera": "Nothing to export",
+"<p><b>Verktygsbyte med M6:</b> öppna filen i en sändare som hanterar M6 (t.ex. UGS, bCNC eller gSender) och ställ in hur bytet ska göras där. Skickas filen rakt till GRBL utan det stannar den med ett fel vid M6.</p>": "<p><b>Tool change with M6:</b> open the file in a sender that handles M6 (e.g. UGS, bCNC or gSender) and set up how the change is done there. If the file is sent straight to GRBL without that, it stops with an error at M6.</p>",
+"Kunde inte läsa bilden": "Could not read the image",
+"Kunde inte läsa 3D-modellen": "Could not read the 3D model",
+"Kunde inte läsa ritningen": "Could not read the drawing",
+"Kunde inte öppna projektet": "Could not open the project",
+"Ett jobb skickas till maskinen. Avsluta ändå? Maskinen stannar.": "A job is being sent to the machine. Quit anyway? The machine stops.",
+"Ingen V-fräs": "No V-bit",
+"Lägg till en V-fräs i verktygsbiblioteket först.": "Add a V-bit to the tool library first.",
+"Kunde inte läsa kretskortet": "Could not read the circuit board",
+"Rensa koppar": "Clear copper",
+"Fräs längs konturen: skär ut delar eller gravera linjer": "Mill along the contour: cut out parts or engrave lines",
+"Fräs bort allt material innanför en sluten form": "Mill away all material inside a closed shape",
+"Borra hål. Hål större än fräsen fräses med spiral.": "Drill holes. Holes larger than the bit are milled helically.",
+"Gravyr med V-fräs där djupet följer bredden – skarpa hörn, snyggt för text och logotyper": "Engraving with a V-bit where the depth follows the width – sharp corners, nice for text and logos",
+"Fasa (snedda av) kanter med en V-fräs": "Chamfer (bevel) edges with a V-bit",
+"Kretskort: fräs bort all koppar som inte hör till ledarna (planfräs ca 1 mm). Isoleringen tar sedan kanten runt ledarna.": "PCB: mill away all copper that does not belong to the traces (flat end mill approx. 1 mm). The isolation then takes the edge around the traces.",
+"Kretskort: fräs runt kopparytorna så att ledarna skiljs åt (V-fräs, ca 0,1 mm djupt). Öppna Gerber-filer för att få formerna.": "PCB: mill around the copper areas so that the traces are separated (V-bit, approx. 0.1 mm deep). Open Gerber files to get the shapes.",
+"Fräs snabbt bort det mesta runt 3D-modellen (planfräs)": "Quickly mill away most of the material around the 3D model (flat end mill)",
+"Fräs fram den släta ytan på 3D-modellen (kulfräs)": "Mill the smooth surface of the 3D model (ball end mill)",
+"Skriv en text, t.ex. ett namn, som sedan kan V-carvas eller fräsas": "Type a text, e.g. a name, that can then be V-carved or milled",
+"Flytta upp (fräses tidigare)": "Move up (milled earlier)",
+"Flytta ner (fräses senare)": "Move down (milled later)",
+"Byt till markerade": "Replace with selected",
+"Bearbetningen använder bara de former som är markerade nu": "The operation uses only the shapes that are selected now",
+"Lägg till markerade former i bearbetningen": "Add selected shapes to the operation",
+"Ta bort markerade former från bearbetningen": "Remove selected shapes from the operation",
+"Hela djupet (efter grovfräsning)": "Full depth (after roughing)",
+"Medfräsning (rekommenderas)": "Climb milling (recommended)",
+"Rampa ner längs banan": "Ramp down along the path",
+"Vanlig (ringar inifrån och ut)": "Normal (rings from the inside out)",
+"Adaptiv (jämn belastning, grovfräsning)": "Adaptive (even load, roughing)",
+"Sida 1 (ovansidan)": "Side 1 (top)",
+"Sida 2 (undersidan, efter vändning)": "Side 2 (bottom, after flipping)",
+"Byter du verktyg hämtas dess matning och varvtal": "If you change tool, its feed and spindle speed are loaded",
+"Utsida: delen blir exakt som ritningen. Insida: hålet blir exakt. På linjen: för gravyr.": "Outside: the part becomes exactly like the drawing. Inside: the hole becomes exact. On the line: for engraving.",
+"Fräses på": "Milled on",
+"Tvåsidig fräsning: sida 2 fräses efter att materialet vänts över styrstiften. Rita formerna som de syns ovanifrån (genom materialet), programmet speglar dem.": "Two-sided milling: side 2 is milled after the stock has been flipped over the dowel pins. Draw the shapes as seen from above (through the stock), the program mirrors them.",
+"Adaptiv: fräsen tar bara en smal remsa i sidled (högst 20 % av diametern) men går dubbelt så djupt och lite fortare. Jämn belastning, inga överbelastade hörn. Bäst för grovfräsning av stora fickor.": "Adaptive: the bit only takes a narrow strip sideways (at most 20 % of the diameter) but goes twice as deep and a little faster. Even load, no overloaded corners. Best for roughing large pockets.",
+"Hur djupt det ska fräsas totalt": "How deep to mill in total",
+"Börja så här långt ner (0 = ovansidan)": "Start this far down (0 = the top)",
+"Isolering: så här många varv runt varje kopparyta. Fler varv ger bredare spår och lättare lödning.": "Isolation: this many passes around each copper area. More passes give wider grooves and easier soldering.",
+"Medfräsning ger renare kant och mindre belastning på en lätt maskin som 3018": "Climb milling gives a cleaner edge and less load on a light machine like a 3018",
+"Lämna material": "Leave material",
+"Lämna lite material för ett finskär senare (0 = fräs till måttet)": "Leave some material for a finishing pass later (0 = mill to size)",
+"Små broar som håller kvar delen när den skärs ut": "Small bridges that hold the part in place when it is cut out",
+"Hur bred fasen blir i ovankant. Djupet räknas ut från V-fräsens vinkel.": "How wide the chamfer is at the top edge. The depth is calculated from the V-bit angle.",
+"Korsvis ger slätast yta men tar dubbelt så lång tid": "Crosswise gives the smoothest surface but takes twice as long",
+"Bara runt modellen: fräsen jobbar inom modellens kontur plus en fräsradie, och lämnar resten för en utskärning. Hela materialet: allt fräses ner.": "Only around the model: the bit works inside the model contour plus one bit radius, and leaves the rest for a cut-out. Whole stock: everything is milled down.",
+"Fräsen går snett ner längs banan i stället för rakt ner. Skonsamt för fräsen och maskinen.": "The bit goes down at an angle along the path instead of straight down. Gentle on the bit and the machine.",
+"Högre matning där fräsen bara tar en smal remsa (annars gnider den och blir\nvarm), lägre där den plötsligt går i fullt spår. Gäller planfräsar. Gränserna\nställs in under Material och maskin.": "Higher feed where the bit only takes a narrow strip (otherwise it rubs and gets\nhot), lower where it suddenly goes into a full slot. Applies to flat end mills. The limits\nare set under Material and machine.",
+"Fräs bara hörnen som ett större verktyg inte kom åt. Lägg den här fickan efter fickan med det större verktyget.": "Mill only the corners that a larger tool could not reach. Put this pocket after the pocket with the larger tool.",
+"Lyft ur hålet efter så här många mm för att få bort spånor (0 = borra i ett svep)": "Lift out of the hole after this many mm to clear chips (0 = drill in one go)",
+"CNC-fräsen. Ändra eller lägg till under CNC-fräs i verktygsfältet.": "The CNC mill. Change or add under CNC mill in the toolbar.",
+"Materialet. Matning och skärdjup räknas ut efter det. Storlek och tjocklek ställs in under Material.": "The material. Feed and depth of cut are calculated from it. Size and thickness are set under Material.",
+"Visa avancerade inställningar": "Show advanced settings",
+"Matning, varvtal, riktning och andra detaljer. Utan bocken räknas de ut automatiskt från materialet.": "Feed, spindle speed, direction and other details. Without the check they are calculated automatically from the material.",
+"Maskin och material": "Machine and material",
+"Lägg till – 2D": "Add – 2D",
+"Lägg till – 3D": "Add – 3D",
+"Bearbetningar (körs uppifrån och ner)": "Operations (run from top to bottom)",
+"Ändrad: tryck Generera för att räkna om banan": "Changed: press Generate to recalculate the path",
+"Kretskort från Gerber": "PCB from Gerber",
+"Båda sidor (vänds över styrstift)": "Both sides (flipped over dowel pins)",
+"Undersidan: kortet fräses med kopparen uppåt, så allt speglas.\nBåda sidor: ovansidan och hålen först, sedan vänds kortet\növer två styrstift och undersidan och utskärningen fräses.": "Bottom: the board is milled with the copper facing up, so everything is mirrored.\nBoth sides: the top and the holes first, then the board is flipped\nover two dowel pins and the bottom and the cut-out are milled.",
+"Varv runt varje kopparyta. Fler varv: bredare spår,\nlättare att löda utan kortslutning.": "Passes around each copper area. More passes: wider grooves,\neasier to solder without short circuits.",
+"Avstånd mellan varven i procent av spårets bredd": "Distance between the passes as a percentage of the groove width",
+"Spårets bredd": "Groove width",
+"Rensa bort all oanvänd koppar": "Clear away all unused copper",
+"En planfräs fräser bort kopparen mellan ledarna, så att bara\nledare och pads blir kvar. Isoleringen tar sedan kanten runt\nledarna. Tar längre tid men ger ett kort som är lätt att löda.": "A flat end mill mills away the copper between the traces, so that only\ntraces and pads remain. The isolation then takes the edge around\nthe traces. Takes longer but gives a board that is easy to solder.",
+"Fräs för rensning": "Bit for clearing",
+"Borra hålen (en bearbetning per storlek)": "Drill the holes (one operation per size)",
+"Skär ut kortet": "Cut out the board",
+"Fräs för utskärning": "Bit for cut-out",
+"Mapp med Gerber-filer": "Folder with Gerber files",
+"Inga kopparlager hittades": "No copper layers found",
+"Börja om": "Start over",
+"Visa färdigt resultat": "Show finished result",
+"Uppspelningshastighet jämfört med verklig tid": "Playback speed compared with real time",
+"Dra för att spola": "Drag to scrub",
+"Inga verktygsbanor": "No toolpaths",
+"Simuleringen kräver OpenGL (paketet PyOpenGL).": "The simulation requires OpenGL (the PyOpenGL package).",
+"Låtsas att en touch plate ligger under fräsen (för Z-mätning).\nSätt 0 för höjdkarta (sonden känner direkt på ytan).": "Pretend that a touch plate is under the bit (for Z measurement).\nSet 0 for a height map (the probe touches the surface directly).",
+"   ⚠ BUFFERTEN SVÄMMADE ÖVER": "   ⚠ THE BUFFER OVERFLOWED",
+"PÅ S%.0f": "ON S%.0f",
+"Fet stil (tjockare bokstäver)": "Bold (thicker letters)",
+"Tips: tjocka typsnitt och fet stil blir tydligast. Till V-carve passar de flesta typsnitt. Texten läggs mitt på materialet.": "Tip: thick fonts and bold are clearest. Most fonts suit V-carve. The text is placed in the middle of the stock.",
+"Höjd på stora bokstäver": "Height of capital letters",
+"Ta bort alla texter": "Remove all texts",
+"3D-vyn kräver OpenGL (paketet PyOpenGL).": "The 3D view requires OpenGL (the PyOpenGL package).",
+"Guide – fräs något på några minuter": "Guide – mill something in a few minutes",
+"Nästa →": "Next →",
+"📐  En ritning (DXF eller SVG)": "📐  A drawing (DXF or SVG)",
+"Platta saker: skyltar, figurer, namnbrickor, delar att skära ut": "Flat things: signs, figures, name tags, parts to cut out",
+"Reliefer och former, t.ex. ett ansikte, ett djur eller en logga i 3D": "Reliefs and shapes, e.g. a face, an animal or a logo in 3D",
+"🖼  En bild (foto eller logga)": "🖼  An image (photo or logo)",
+"Foto blir relief eller litofan i 3D, logga blir konturer att V-carva": "A photo becomes a relief or lithophane in 3D, a logo becomes contours to V-carve",
+"✍  Skriv en text": "✍  Type a text",
+"Ett namn eller ord, t.ex. en namnskylt eller dörrskylt": "A name or word, e.g. a name plate or door sign",
+"🟩  Ett kretskort (Gerber från KiCad, EasyEDA …)": "🟩  A circuit board (Gerber from KiCad, EasyEDA …)",
+"Isolering runt ledarna, borrning och utskärning med flikar": "Isolation around the traces, drilling and cut-out with tabs",
+"🎁  Prova med ett exempel": "🎁  Try an example",
+"En liten skylt med hål och en urfräsning": "A small sign with holes and a pocket",
+"Visa guiden när programmet startar": "Show the guide when the program starts",
+"Hur tjockt är materialet?": "How thick is the material?",
+"Mät med ett skjutmått eller linjal. Bredd och längd räknas ut från filen, men kan ändras senare under Material.": "Measure with a caliper or ruler. Width and length are calculated from the file, but can be changed later under Material.",
+"Bredd på modellen": "Width of the model",
+"Skär loss delen efteråt": "Cut the part free afterwards",
+"Rakt igenom längs konturen. Små hållflikar håller kvar varje del.": "Straight through along the contour. Small holding tabs keep each part in place.",
+"Vilken fräs sitter i maskinen?": "Which bit is in the machine?",
+"Välj den du har. ★ = rekommenderas för det här jobbet.": "Choose the one you have. ★ = recommended for this job.",
+"Fräs för den släta ytan (finfräsning):": "Bit for the smooth surface (finishing):",
+"▶  Titta på simuleringen": "▶  Watch the simulation",
+"Se hur fräsen tar bort materialet": "See how the bit removes the material",
+"💾  Spara G-kod": "💾  Save G-code",
+"Filen som du öppnar i Candle eller UGS": "The file you open in Candle or UGS",
+"🔧  Justera själv": "🔧  Adjust yourself",
+"Stäng guiden och ändra detaljer i programmet": "Close the guide and change details in the program",
+"⚠ Använd skyddsglasögon. Barn ska alltid ha en vuxen med när maskinen kör.": "⚠ Wear safety glasses. Children should always have an adult with them when the machine runs.",
+"Välj fil": "Choose file",
+"Välj bild": "Choose image",
+"Ordningen blir: borra, gröpa ur, V-carve, gravera och sist skära ut, så att delen sitter fast så länge som möjligt.": "The order will be: drill, pocket, V-carve, engrave and finally cut out, so that the part stays in place as long as possible.",
+"Vad vill du fräsa?": "What do you want to mill?",
+"Välj en fil från datorn eller prova ett exempel.": "Choose a file from the computer or try an example.",
+"Vad ska det stå?": "What should it say?",
+"Skriv texten och välj hur den ska se ut.": "Type the text and choose how it should look.",
+"Skriv något": "Type something",
+"Skriv in en text först.": "Enter a text first.",
+"Vilket material ska du fräsa i?": "Which material will you mill?",
+"Programmet räknar ut hur fort och hur djupt fräsen ska gå.": "The program calculates how fast and how deep the bit should go.",
+"Vad ska fräsen göra?": "What should the bit do?",
+"Bocka i det du vill ha. Du kan välja flera.": "Tick what you want. You can choose several.",
+"🔩  Borra hålen": "🔩  Drill the holes",
+"Borrar alla runda hål rakt igenom": "Drills all round holes straight through",
+"⬇  Gröp ur ytor": "⬇  Pocket areas",
+"Fräser bort materialet inuti de inre formerna": "Mills away the material inside the inner shapes",
+"Gravyr med V-fräs där djupet följer bredden. Snyggast för text.": "Engraving with a V-bit where the depth follows the width. Nicest for text.",
+"Fräser en grund linje längs alla linjer": "Mills a shallow line along all lines",
+"✂  Skär ut delen": "✂  Cut out the part",
+"Skär runt den yttre kanten, rakt igenom. Små flikar håller kvar delen.": "Cuts around the outer edge, straight through. Small tabs keep the part in place.",
+"Hur stor och hur fin ska den bli?": "How large and how fine should it be?",
+"Först fräses det mesta bort snabbt, sedan fräses ytan slät.": "First most of it is milled away quickly, then the surface is milled smooth.",
+"Grova linjer, bra för att prova": "Coarse lines, good for trying out",
+"Bra balans mellan tid och yta": "Good balance between time and surface",
+"Slät yta, tar längre tid": "Smooth surface, takes longer",
+"Titta på simuleringen först, spara sedan G-koden.": "Watch the simulation first, then save the G-code.",
+"Skapa fräsbanor ✓": "Create toolpaths ✓",
+"Välj något": "Choose something",
+"Bocka i minst en sak som fräsen ska göra.": "Tick at least one thing for the bit to do.",
+"Vilka fräsar har du?": "Which bits do you have?",
+"Grovfräs: tar bort det mesta (planfräs). Finfräs: gör ytan slät (kulfräs).": "Roughing bit: removes most of it (flat end mill). Finishing bit: makes the surface smooth (ball end mill).",
+"V-fräs för V-carve (byt fräs när den filen ska köras):": "V-bit for V-carve (change bit when that file is run):",
+"Borra hål": "Drill holes",
+"Gröp ur": "Pocket",
+"Skär ut": "Cut out",
+"Hittade inga former i bilden. Prova ett annat tröskelvärde eller kryssa i \"Ta de ljusa delarna\".": "Found no shapes in the image. Try another threshold or tick \"Take the light parts\".",
+"Runt om: alla vyer": "All around: all views",
+"Hittar ingen planfräs som är mindre än styrhålen.": "Cannot find a flat end mill smaller than the dowel holes.",
+"Verktyget finns inte i biblioteket.": "The tool is not in the library.",
+"Ingen grovfräsning före: finfräsen tar hela djupet på en gång. Lägg till 3D grov eller sätt ett skärdjup per varv.": "No roughing before: the finishing bit takes the full depth at once. Add 3D rough or set a depth per pass.",
+"Trä / MDF": "Wood / MDF",
+"Furu, björk, MDF och liknande": "Pine, birch, MDF and similar",
+"Limmat trä i skikt": "Glued wood in layers",
+"Kopparlaminat för elektronik": "Copper laminate for electronics",
+"Mjuk aluminium – kör försiktigt!": "Soft aluminium – run carefully!",
+"Bara undersidan: allt är speglat. Lägg kortet med kopparen uppåt.": "Only the bottom: everything is mirrored. Place the board with the copper facing up.",
+"Isoleringsfräsen finns inte i biblioteket.": "The isolation bit is not in the library.",
+"Fräsen för att rensa koppar finns inte i biblioteket.": "The bit for clearing copper is not in the library.",
+"Rensa koppar ovansida": "Clear copper top",
+"Rensa koppar undersida": "Clear copper bottom",
+"Konturen (Edge.Cuts) är inte sluten: kortet skärs inte ut.": "The outline (Edge.Cuts) is not closed: the board is not cut out.",
+"Ingen kontur hittades: kortet skärs ut som en rektangel 1 mm utanför kopparen.": "No outline found: the board is cut out as a rectangle 1 mm outside the copper.",
+"Lades till av kretskortsimporten": "Added by the PCB import",
+"Hittar inte ": "Cannot find ",
+"Isolering ovansida": "Isolation top",
+"Isolering undersida": "Isolation bottom",
+"Fräsen för utskärningen finns inte i biblioteket.": "The bit for the cut-out is not in the library.",
+"(Hojdkarta: matning av ytan med sond)": "(Height map: probing the surface)",
+"(Klamman pa frasen, andra kabeln pa kopparytan eller folien)": "(Clip on the bit, other lead on the copper or the foil)",
+"(Kontrollera kablarna och tryck Start/Resume)": "(Check the leads and press Start/Resume)",
+"(Klart. Kopiera loggen med alla PRB-rader till programmet)": "(Done. Copy the log with all PRB lines to the program)",
+"(Ror inte Z-nollan innan du fraser)": "(Do not touch the Z zero before milling)",
+"3D grovfräsning": "3D roughing",
+"3D finfräsning": "3D finishing",
+"Längs X": "Along X",
+"Längs Y": "Along Y",
+"Korsvis (X och sedan Y)": "Crosswise (X and then Y)",
+"Linjer + höjdkurvor på branta väggar (bäst)": "Lines + contours on steep walls (best)",
+"Bara höjdkurvor (waterline)": "Only contours (waterline)",
+"På linjen (gravyr)": "On the line (engraving)",
+"Nedre vänstra hörnet": "Lower left corner",
+"Övre vänstra hörnet": "Upper left corner",
+"Nedre högra hörnet": "Lower right corner",
+"Övre högra hörnet": "Upper right corner",
+"En fil per verktyg (säkrast med GRBL)": "One file per tool (safest with GRBL)",
+"En fil med T/M6 (sändaren sköter bytet: UGS, bCNC, gSender)": "One file with T/M6 (the sender handles the change: UGS, bCNC, gSender)",
+"Öppen linje": "Open line",
+"G-kodord saknar värde": "G-code word is missing a value",
+"Okänt $-kommando": "Unknown $ command",
+"Hemkörning är inte påslagen ($22)": "Homing is not enabled ($22)",
+"Kommandot kräver läge Idle": "The command requires Idle state",
+"G-kod är låst under larm eller joggning. Tryck Lås upp": "G-code is locked during alarm or jog. Press Unlock",
+"Joggning utanför arbetsområdet": "Jog outside the work area",
+"Okänd eller ej stödd G-kod (t.ex. M6)": "Unknown or unsupported G-code (e.g. M6)",
+"Matning (F) saknas": "Feed (F) missing",
+"Båge går inte ihop (fel radie)": "Arc does not close (wrong radius)",
+"Okänt ord i G-koden": "Unknown word in the G-code",
+"Gränsbrytare utlöst (hard limit). Kontrollera maskinen, sedan Lås upp eller Hemkör": "Limit switch triggered (hard limit). Check the machine, then Unlock or Home",
+"Rörelse utanför arbetsområdet (soft limit)": "Motion outside the work area (soft limit)",
+"Återställd under rörelse. Positionen kan vara fel, hemkör eller nollställ igen": "Reset during motion. The position may be wrong, home or zero again",
+"Sonden hade redan kontakt innan mätningen började": "The probe already had contact before the measurement started",
+"Sonden fick ingen kontakt. Kontrollera klämman och kabeln": "The probe made no contact. Check the clip and the lead",
+"Hemkörningen hittade inte brytaren": "Homing did not find the switch",
+"ingenstans (den står redan på X0 Y0)": "nowhere (it is already at X0 Y0)",
+"Hemkörning är avstängd i maskinen ($22=0), så Hemkör gör ingenting (GRBL svarar error:5).\n\nUtan hemkörning vet maskinen inte var den står: maskinkoordinaterna börjar på 0 där fräsen stod när maskinen slogs på. Gränsbrytarna fungerar ändå som skydd (larm 1 om fräsen kör in i en).\n\nDu behöver inte hemköra. Jogga till materialet och nolla X, Y och Z där, som vanligt.": "Homing is disabled in the machine ($22=0), so Home does nothing (GRBL answers error:5).\n\nWithout homing the machine does not know where it is: the machine coordinates start at 0 where the bit was when the machine was switched on. The limit switches still work as protection (alarm 1 if the bit runs into one).\n\nYou do not need to home. Jog to the stock and zero X, Y and Z there, as usual.",
+"NÖDSTOPP: GRBL återställd. Positionen kan ha tappats, kontrollera nollpunkten.": "EMERGENCY STOP: GRBL reset. The position may have been lost, check the origin.",
+" och ": " and ",
+"Programmet pausar. Tryck Fortsätt.": "The program pauses. Press Resume.",
+"vänster (X−)": "left (X−)",
+"höger (X+)": "right (X+)",
+"framåt, mot dig (Y−)": "forward, towards you (Y−)",
+"bakåt, från dig (Y+)": "back, away from you (Y+)",
+"V-carve kräver en V-fräs. Välj en V-fräs som verktyg.": "V-carve requires a V-bit. Choose a V-bit as the tool.",
+"V-carve kräver slutna former (t.ex. text eller figurer).": "V-carve requires closed shapes (e.g. text or figures).",
+"Formerna är för smala för V-fräsen.": "The shapes are too narrow for the V-bit.",
+"Väldigt många ringar – minska djupet eller storleken.": "Very many rings – reduce the depth or the size.",
+"text_shapes kräver att Qt är startat": "text_shapes requires Qt to be started",
+"Ingen ritning öppnad.": "No drawing opened.",
+"Inga former valda.": "No shapes selected.",
+"Fickor kräver slutna former.": "Pockets require closed shapes.",
+"Fasning kräver en V-fräs.": "Chamfering requires a V-bit.",
+"Rensa koppar kräver kopparytor (slutna former).": "Clear copper requires copper areas (closed shapes).",
+"Ingen koppar att rensa.": "No copper to clear.",
+"Fräsen är för stor för ytorna mellan kopparen: ta en mindre fräs.": "The bit is too large for the areas between the copper: use a smaller bit.",
+"Isolering kräver kopparytor (slutna former).": "Isolation requires copper areas (closed shapes).",
+"Fräsen är för smal på det djupet: öka djupet.": "The bit is too narrow at that depth: increase the depth.",
+"Ingen isolering ryms inom materialet.": "No isolation fits within the stock.",
+"Styrhål (tvåsidig)": "Dowel holes (two-sided)",
+"Sida 2 kräver att tvåsidig fräsning är påslagen.": "Side 2 requires two-sided milling to be enabled.",
+"En form är för liten för verktyget och hoppas över.": "A shape is too small for the tool and is skipped.",
+"Det större verktyget kom åt allt – inget restmaterial.": "The larger tool reached everything – no remaining material.",
+"Modellen är lika lång som stången: inget blir kvar i ändarna som håller delen. Gör stången längre.": "The model is as long as the bar: nothing is left at the ends to hold the part. Make the bar longer.",
+"Runt om kräver fyrkantig stång: materialets höjd (Y) och tjocklek ska vara lika.": "All around requires a square bar: the height (Y) and thickness of the stock must be equal.",
+"Öppen form fräses på linjen (kan inte ha utsida/insida).": "An open shape is milled on the line (cannot have outside/inside).",
+"för liten": "too small",
+"Styrhålen ligger i ritningen. Gör materialet större eller ändra avståndet från kanten.": "The dowel holes are inside the drawing. Make the stock larger or change the distance from the edge.",
+"Det finns inget att grovfräsa.": "There is nothing to rough.",
+"Ingen 3D-modell öppnad.": "No 3D model opened.",
+"Modellen är djupare än materialet.": "The model is deeper than the stock.",
+"Snabbstål (HSS)": "High-speed steel (HSS)",
+"Planfräs 3.175 mm 2-skär": "Flat end mill 3.175 mm 2-flute",
+"Planfräs 2.0 mm 2-skär": "Flat end mill 2.0 mm 2-flute",
+"Planfräs 1.0 mm 2-skär": "Flat end mill 1.0 mm 2-flute",
+"Kulfräs 3.175 mm": "Ball end mill 3.175 mm",
+"V-fräs 30° 0.1 mm": "V-bit 30° 0.1 mm",
+"V-fräs 60° 0.2 mm": "V-bit 60° 0.2 mm",
+"V-fräs 90° 0.2 mm": "V-bit 90° 0.2 mm",
+"Installerar det POcam behöver (tar några minuter)...": "Installing what POcam needs (takes a few minutes)...",
+"Mått": "Dimensions",
+"Skärdiameter": "Cutting diameter",
+"Skärdata": "Cutting data",
+"Utjämning": "Smoothing",
+"Tröskel": "Threshold",
+"Förenkla": "Simplify",
+"Styrhål": "Dowel holes",
+"Inställningar": "Settings",
+"Spånbelastning": "Chip load",
+"Kör": "Run",
+"Hemkör": "Home",
+"NÖDSTOPP": "EMERGENCY STOP",
+"Höjdkarta": "Height map",
+"Stäng": "Close",
+"Avstånd": "Distance",
+"vänster": "left",
+"höger": "right",
+"främre": "front",
+"Vänster": "Left",
+"Höger": "Right",
+"Främre": "Front",
+". Maskinen är pausad. Fortsätt hoppar över raden, Stoppa avbryter.": ". The machine is paused. Resume skips the line, Stop cancels.",
+". Tryck Lås upp ($X) när det är åtgärdat.": ". Press Unlock ($X) when it is fixed.",
+"Tvåsidig": "Two-sided",
+"Hjälp": "Help",
+"Motfräsning": "Conventional milling",
+"Hållflikar": "Holding tabs",
+"Flikhöjd": "Tab height",
+"Område": "Area",
+"Nedgång": "Plunge",
+"Borrhål": "Drill holes",
+"Spår": "Groove",
+"Hål": "Hole",
+"Fräsning": "Milling",
+"Isoleringsfräs": "Isolation bit",
+"Frånkopplad": "Disconnected",
+"Planfräs": "Flat end mill",
+"Kulfräs": "Ball end mill",
+"Hårdmetall": "Carbide",
+"Höjd": "Height",
+"Anteckning": "Note",
+"Bibliotek …": "Library …",
+"Bytesplats X (i materialet)": "Change position X (in the stock)",
+"Bytesplats Y (i materialet)": "Change position Y (in the stock)",
+"Centrera ritningen": "Center the drawing",
+"Flytta ritningen X": "Move the drawing X",
+"Flytta ritningen Y": "Move the drawing Y",
+"Kopiera": "Copy",
+"Maskin": "Machine",
+"Materialet efter ritningen": "Stock to fit the drawing",
+"Nollpunkt Z": "Origin Z",
+"Nytt": "New",
+"Passa in i materialet": "Fit in the stock",
+"Skaftdiameter": "Shank diameter",
+"Spetsdiameter": "Tip diameter",
+"Spetsvinkel": "Tip angle",
+"Storlek": "Size",
+"Tippa (runt X)": "Tilt (around X)",
+"Tjocklek (Z)": "Thickness (Z)",
+"Touch plate tjocklek": "Touch plate thickness",
+"Typ": "Type",
+"Verktygsbibliotek": "Tool library",
+"Verktygsbyte": "Tool change",
+"Verktygsnummer": "Tool number",
+"Sidor": "Sides",
+"Stiftens diameter": "Pin diameter",
+"Avbryt": "Cancel",
+"Bredd": "Width",
+"Detalj": "Detail",
+"Djup": "Depth",
+"Litofan (ljus genom bilden)": "Lithophane (light through the image)",
+"Relief (3D)": "Relief (3D)",
+"Skapa": "Create",
+"Tunnast (litofan)": "Thinnest (lithophane)",
+"Klart": "Done",
+"Acceleration X ($120)": "Acceleration X ($120)",
+"Beskrivning": "Description",
+"Glapp X": "Backlash X",
+"Glapp Y": "Backlash Y",
+"Klona": "Clone",
+"Maskinbibliotek": "Machine library",
+"Materialbibliotek": "Material library",
+"Maxfart X ($110)": "Max rate X ($110)",
+"Maxfart Y ($111)": "Max rate Y ($111)",
+"Maxfart Z ($112)": "Max rate Z ($112)",
+"Namn": "Name",
+"Ny": "New",
+"Nytt material": "New material",
+"Spindelns maxvarv": "Spindle max rpm",
+"Anslut": "Connect",
+"Ansluter …": "Connecting …",
+"Bakre": "Back",
+"Bakre kant": "Back edge",
+"Fart": "Speed",
+"Fel i G-koden: ": "Error in the G-code: ",
+"Jobb": "Job",
+"Jogga": "Jog",
+"Joggar": "Jogging",
+"Logg": "Log",
+"Lucka": "Door",
+"Nollpunkt": "Origin",
+"Papper": "Paper",
+"Paus": "Pause",
+"Pausad: ": "Paused: ",
+"Plattans tjocklek": "Plate thickness",
+"Position (arbetskoordinater)": "Position (work coordinates)",
+"Redo": "Ready",
+"Starta jobbet": "Start the job",
+"Steg": "Step",
+"Stoppa": "Stop",
+"Vilar": "Idle",
+"Alla cirklar": "All circles",
+"Allt": "All",
+"Avbryter …": "Cancelling …",
+"Avmarkera": "Deselect",
+"Banor klara": "Paths ready",
+"Bara yttre konturer": "Only outer contours",
+"Exportera G-kod": "Export G-code",
+"G-kod sparad": "G-code saved",
+"Generera": "Generate",
+"Invertera markering": "Invert selection",
+"Kretskortet": "The circuit board",
+"Lager": "Layer",
+"Liknande": "Similar",
+"Markera": "Select",
+"Nytt projekt": "New project",
+"POcam-projekt (*.cncp)": "POcam project (*.cncp)",
+"Ritning": "Drawing",
+"Ritningen saknas": "The drawing is missing",
+"Simulera": "Simulate",
+"Simulering": "Simulation",
+"Skicka": "Send",
+"Sond": "Probe",
+"Spara": "Save",
+"Startar …": "Starting …",
+"Tom ritning": "Empty drawing",
+"Typsnittet gav inga former.": "The font gave no shapes.",
+"Verktyg": "Tools",
+"Verktygsbanor 3D": "Toolpaths 3D",
+"Verktygsbiblioteket": "The tool library",
+"Vrid": "Rotate",
+"Zooma": "Zoom",
+"Akryl (plexiglas), PVC, POM": "Acrylic (plexiglass), PVC, POM",
+"Frigolit, modellskum": "Styrofoam, modelling foam",
+"Kretskort (PCB)": "Circuit board (PCB)",
+"Hittade inga trianglar i filen.": "Found no triangles in the file.",
+"STL kontur": "STL contour",
+"STL plan yta": "STL flat surface",
+"Anpassa matningen efter ingreppet": "Adapt the feed to the engagement",
+"Antal varv": "Number of passes",
+"Av": "Off",
+"Bara runt modellen (snabbare)": "Only around the model (faster)",
+"Borra": "Drill",
+"Fasa": "Chamfer",
+"Fasens bredd": "Chamfer width",
+"Flikbredd": "Tab width",
+"Former": "Shapes",
+"Hela materialet": "The whole stock",
+"Matning": "Feed",
+"Rampvinkel": "Ramp angle",
+"Restmaterial efter": "Rest material after",
+"Riktning": "Direction",
+"Sida": "Side",
+"Sidsteg": "Stepover",
+"Startdjup": "Start depth",
+"Stegborrning": "Peck drilling",
+"Strategi": "Strategy",
+"Varvtal": "Spindle speed",
+"Kontur": "Outline",
+"Koppar ovansida": "Copper top",
+"Koppar undersida": "Copper bottom",
+"Urtag": "Cut-outs",
+"Annan mapp …": "Other folder …",
+"Filer": "Files",
+"Kortets tjocklek": "Board thickness",
+"Ovansidan": "Top",
+"Skapa projekt": "Create project",
+"Undersidan (speglas)": "Bottom (mirrored)",
+"Borrning": "Drilling",
+"En fil: paus + Z-probe (touch plate)": "One file: pause + Z probe (touch plate)",
+"Fasning": "Chamfering",
+"Ficka": "Pocket",
+"Insida": "Inside",
+"Isolering": "Isolation",
+"LUNYEE 3018 Pro Ultra (500 W, 12 000 varv)": "LUNYEE 3018 Pro Ultra (500 W, 12,000 rpm)",
+"Materialets ovansida": "Top of the stock",
+"Materialets undersida (offerskivan)": "Bottom of the stock (spoil board)",
+"Mitten": "Middle",
+"Profil": "Profile",
+"Utsida": "Outside",
+"Vanlig 3018 (775-motor, ca 10 000 varv)": "Standard 3018 (775 motor, approx. 10,000 rpm)",
+"Sluten kontur": "Closed contour",
+"Ansluter": "Connecting",
+"Felaktigt joggkommando": "Invalid jog command",
+"Felaktigt talformat": "Invalid number format",
+"Inte ansluten": "Not connected",
+"Programmet stoppat.": "The program stopped.",
+"Rensa": "Clear",
+"Touch plate ": "Touch plate ",
+"Skriv text": "Type text",
+"Nollpunkt (X0 Y0)": "Origin (X0 Y0)",
+"Bilder (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)": "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)",
+"Fet stil": "Bold",
+"Gravera": "Engrave",
+"Klart! 🎉": "Done! 🎉",
+"Ritningar (*.dxf *.svg)": "Drawings (*.dxf *.svg)",
+"T.ex. ditt namn": "E.g. your name",
+"Typsnitt": "Font",
+" (nedre kanten i bilden).": " (the bottom edge in the picture).",
+"■ Stoppa": "■ Stop",
+"▶ Starta": "▶ Start",
+"❚❚ Paus": "❚❚ Pause",
+"3D fin": "3D finish",
+"3D grov": "3D rough",
+"[Sida 2] ": "[Side 2] ",
+"verktyg saknas!": "tool missing!",
+" – programmet stoppades.": " – the program was stopped.",
+"⏸ Paus": "⏸ Pause",
+"▶ Spela": "▶ Play",
+"3D-modeller (*.stl)": "3D models (*.stl)",
+"max djup": "max depth",
+"← Tillbaka": "← Back",
+"✏  Gravera linjerna": "✏  Engrave the lines",
+"✨  V-carve": "✨  V-carve",
+"🐇  Snabb": "🐇  Fast",
+"💎  Fin": "💎  Fine",
+"🗿  En 3D-modell (STL)": "🗿  A 3D model (STL)",
+"🙂  Normal": "🙂  Normal",
+"|| Paus (feed hold)": "|| Pause (feed hold)",
+"Material": "Material",
+"Guide": "Guide",
+"Kretskort": "PCB",
+" varv/min": " rpm",
+"djup": "depth",
+"3D-modell": "3D model",
+" (kopia)": " (copy)",
+"   (egen)": "   (custom)",
+" (urtag)": " (cut-out)",
+"upp-ner": "up-down",
+"Arkiv": "File",
+"Redigera": "Edit",
+"Visa": "View",
+"Projekt": "Project",
+"Bearbetning": "Operations",
+"Spara som …": "Save as …",
+"Öppna kretskort (Gerber) …": "Open circuit board (Gerber) …",
+"Avsluta": "Quit",
+"Flytta upp bearbetningen": "Move the operation up",
+"Flytta ner bearbetningen": "Move the operation down",
+"Ta bort bearbetningen": "Delete the operation",
+"Zooma (visa allt)": "Zoom (show everything)",
+"Vrid 90° moturs": "Rotate 90° counter-clockwise",
+"Vrid 90° medurs": "Rotate 90° clockwise",
+"Vrid en valfri vinkel …": "Rotate by any angle …",
+"Öppna loggmappen": "Open the log folder",
+"Loggfilen visar vad som hände om POcam kraschar eller visar fel": "The log file shows what happened if POcam crashes or shows an error",
+"POcam kraschade förra gången": "POcam crashed last time",
+"POcam avslutades inte ordentligt förra gången. Det som hände står i loggfilen. Skicka gärna den, så går felet att rätta.": "POcam did not exit properly last time. What happened is in the log file. Please send it so the error can be fixed.",
+"POcam: ett fel uppstod": "POcam: an error occurred",
+"Något gick fel i POcam. Programmet försöker fortsätta, men spara gärna projektet under ett nytt namn.": "Something went wrong in POcam. The program tries to continue, but please save the project under a new name.",
+"Byt språk: English": "Change language: English",
+"Flytta": "Move",
+"Centrera": "Center",
+"Flytta allt på materialet: dra med musen eller använd piltangenterna (Skift = 10 mm, Ctrl = 0,1 mm)": "Move everything on the stock: drag with the mouse or use the arrow keys (Shift = 10 mm, Ctrl = 0.1 mm)",
+"Lägg allt mitt på materialet": "Put everything in the middle of the stock",
+"Flytta allt (dra med musen)": "Move everything (drag with the mouse)",
+"Centrera på materialet": "Center on the stock",
+"Uppdatera": "Refresh",
+"Uppdatera vy": "Refresh view",
+"Uppdatera vy: rita om allt (ritning, banor, 3D och simulering) från början, så att inget gammalt ligger kvar": "Refresh view: redraw everything (drawing, toolpaths, 3D and simulation) from scratch, so that nothing old is left behind",
+"Uppdatera vy: rita om allt (ritning, banor, 3D och simulering) från början, så att inget gammalt ligger kvar (Ctrl+F5)": "Refresh view: redraw everything (drawing, toolpaths, 3D and simulation) from scratch, so that nothing old is left behind (Ctrl+F5)",
+"Vyn är uppdaterad.": "The view is refreshed.",
+"Flytta: dra med musen eller använd piltangenterna (Skift = 10 mm, Ctrl = 0,1 mm). Tryck Flytta eller M igen för att avsluta.": "Move: drag with the mouse or use the arrow keys (Shift = 10 mm, Ctrl = 0.1 mm). Press Move or M again to finish.",
+"Det finns inget att flytta.": "There is nothing to move.",
+"Stäng av Runt om först: där ligger modellen alltid mitt i stången.": "Turn off Rotary first: there the model always lies in the middle of the bar.",
+"  ⚠ Något ligger utanför materialet.": "  ⚠ Something lies outside the stock.",
+"  Tryck Generera (Ctrl+R).": "  Press Generate (Ctrl+R).",
+"Klicka för att fälla ihop eller fälla ut": "Click to collapse or expand",
+"Bredd (X) i mm": "Width (X) in mm",
+"Längd (Y) i mm": "Length (Y) in mm",
+"Tjocklek (Z) i mm": "Thickness (Z) in mm",
+"Materialets storlek för det här jobbet: bredd × längd × tjocklek. Sparas i projektet, inte i materialbiblioteket.": "Stock size for this job: width × length × thickness. Saved in the project, not in the material library.",
+"Avstånd mellan varven. Välj % (av fräsens diameter) eller mm. Bredvid visas samma sidsteg i den andra enheten. Isolering: procenten räknas på spårets bredd.": "Distance between passes. Choose % (of the bit diameter) or mm. The same stepover in the other unit is shown next to it. Isolation: the percentage is of the groove width.",
+"Välj om sidsteget anges i procent av fräsens diameter eller i mm": "Choose whether the stepover is given as a percentage of the bit diameter or in mm",
+"Större än fräsens diameter: det blir kvar ränder mellan varven": "Larger than the bit diameter: ridges will be left between passes",
+"Fräs en 3D-modell från alla fyra sidor av en <b>stång</b> (fyrkantig eller rektangulär). Det är inte en äkta 4:e axel: du vrider stången för hand mellan sidorna.<ol><li>Stången ligger längs X. Modellen läggs på stångens mittlinje, med lite kvar i båda ändarna som håller fast delen.</li><li>Spänn fast stången med ändarna (t.ex. i ett skruvstycke eller mellan två klossar) och ha ett <b>anslag</b> mot ena änden, så att den hamnar på samma ställe varje gång.</li><li>Varje sida fräser ner till strax under stångens mitt. Mellan sidorna pausar Skicka: vrid stången ett kvarts varv <b>mot dig</b> och nolla X mot änden, Y mot framkanten och Z med plattan.</li><li>Till sist sitter delen kvar i ändarna; såga loss den och putsa.</li></ol>": "Mill a 3D model from all four sides of a <b>bar</b> (square or rectangular). It is not a real 4th axis: you turn the bar by hand between the sides.<ol><li>The bar lies along X. The model is placed on the centre line of the bar, with some left at both ends to hold the part.</li><li>Clamp the bar by its ends (e.g. in a vise or between two blocks) and have a <b>stop</b> against one end, so it ends up in the same place every time.</li><li>Each side cuts down to just below the centre of the bar. Between the sides Send pauses: turn the bar a quarter turn <b>towards you</b> and zero X at the end, Y at the front edge and Z with the plate.</li><li>Finally the part is held at the ends; saw it free and sand.</li></ol>",
+"Stångens bredd från framkant till bakkant (Y) när vy 1 ligger uppåt. I vy 2 och 4 byter bredd och höjd plats.": "Width of the bar from front to back edge (Y) with view 1 facing up. In views 2 and 4 width and height swap places.",
+"Stångens höjd (Z) när vy 1 ligger uppåt.": "Height of the bar (Z) with view 1 facing up.",
+"Stångens längd (X)": "Bar length (X)",
+"Stångens bredd (Y)": "Bar width (Y)",
+"Stångens höjd (Z)": "Bar height (Z)",
+"Anpassa stången efter modellen": "Fit the bar to the model",
+"Bredd och höjd = modellen + 2 mm, längd = modellen + 20 mm.": "Width and height = model + 2 mm, length = model + 20 mm.",
+"Vrid stången": "Turn the bar",
+"Runt om: stången vrids ett kvarts varv mellan vyerna, som när du\nvrider den för hand. Av: stången ligger still som i vy 1 och\nfräsen kommer från den sida som fräses.": "All around: the bar turns a quarter turn between the views, as when you\nturn it by hand. Off: the bar stays as in view 1 and\nthe bit comes from the side being milled.",
+"Hur djupt fräsen går under ytan (där Z = 0). Djupet ska vara\nlite mer än kopparen: 35 µm koppar (1 oz) -> 0,06-0,08 mm,\n70 µm (2 oz) -> 0,1 mm. Mät ytan med Sond (höjdkarta) så\nföljer fräsen den. V-fräs: djupare ger bredare spår.": "How deep the bit goes below the surface (where Z = 0). The depth should be\na little more than the copper: 35 µm copper (1 oz) -> 0.06-0.08 mm,\n70 µm (2 oz) -> 0.1 mm. Probe the surface (height map) and the bit follows it.\nV-bit: deeper gives a wider groove.",
+"Tips: mät kortets yta med <b>Sond</b> innan isoleringen. Kopparen är bara 0,035-0,07 mm tjock, så en skev eller böjd skiva ger annars för grunda eller för djupa spår.": "Tip: measure the board surface with <b>Probe</b> before the isolation. The copper is only 0.035-0.07 mm thick, so a warped or bent board otherwise gives grooves that are too shallow or too deep.",
+"Mät Z vid höjdkartans nollpunkt": "Measure Z at the height map's zero point",
+" vid höjdkartans nollpunkt (knappen Mät Z åker dit)": " at the height map's zero point (the Measure Z button goes there)",
+"Jämför med modellen": "Compare with the model",
+"Färgar materialet efter hur mycket som är kvar ovanför 3D-modellen:\nträ = färdigt, turkos = lite kvar, lila = mycket kvar,\nrosa = fräsen har skurit in i modellen.\nVisas när uppspelningen står still.": "Colours the stock by how much is left above the 3D model:\nwood = done, turquoise = a little left, purple = a lot left,\npink = the bit has cut into the model.\nShown when playback is stopped.",
+"färdigt": "done",
+"lite kvar": "a little left",
+"2 mm eller mer": "2 mm or more",
+"inskuret i modellen": "cut into the model",
+"Uppifrån": "Top",
+"Framifrån": "Front",
+"Från höger": "Right",
+"3D": "3D",
+"Vy:": "View:",
+"Modellen:": "Model:",
+"⇅ Vänd": "⇅ Flip",
+"⤵ Tippa framåt": "⤵ Tip forward",
+"⤷ Tippa åt sidan": "⤷ Tip sideways",
+"↻ Vrid 90°": "↻ Turn 90°",
+"Vänd modellen upp och ner (undersidan blir ovansida)": "Flip the model upside down (the bottom becomes the top)",
+"Tippa modellen ett kvarts varv framåt (runt X)": "Tip the model a quarter turn forward (around X)",
+"Tippa modellen ett kvarts varv åt sidan (runt Y)": "Tip the model a quarter turn sideways (around Y)",
+"Vrid modellen ett kvarts varv runt Z (sett uppifrån)": "Turn the model a quarter turn around Z (seen from above)",
+"Snett ovanifrån (standard)": "At an angle from above (default)",
+"Klicka på modellen: ficka, hål, plan yta eller kant. Dra för att vrida, scrolla för att zooma.": "Click the model: pocket, hole, flat face or edge. Drag to rotate, scroll to zoom.",
+"Vänster musknapp vrider, mittenknapp flyttar, scrollhjulet zoomar.": "Left button rotates, middle button pans, the wheel zooms.",
+"Gör 1:1": "Make 1:1",
+"Skala 100 % och modellens egen höjd, så att alla Z-värden blir exakt som i STL-filen": "Scale 100 % and the model's own height, so every Z value is exactly as in the STL file",
+"✓ 1:1: Z i fräsen = Z i STL-filen": "✓ 1:1: Z on the machine = Z in the STL file",
+"Lägg den här ytan uppåt (fräs den här sidan)": "Put this face up (mill this side)",
+"Lägg den här ytan nedåt, mot bordet": "Put this face down, on the table",
+"Lägg den här ytan i materialets ovansida (Z 0)": "Put this face at the top of the stock (Z 0)",
+"Inget att fräsa här": "Nothing to mill here",
+"Z 0 mm (materialets ovansida)": "Z 0 mm (top of the stock)",
+"Lägg till 3D grov (hela modellen)": "Add 3D rough (whole model)",
+"Lägg till 3D fin (hela modellen)": "Add 3D finish (whole model)",
+"Skär ut delen längs kanten (med hållflikar)": "Cut the part out along the edge (with tabs)",
+"Fräsen går ut över materialets kanter.": "The cutter runs out over the edges of the stock.",
+"Gå ut över materialets kanter": "Run out over the stock edges",
+"Planing": "Facing",
+"Där fickan når materialets kant går fräsen ut över kanten, så att ingen list\nblir kvar. Sätts när man klickar på en plan yta i 3D-modellen.": "Where the pocket reaches the stock edge the cutter runs out over the edge, so no ridge is left.\nSet when you click a flat face in the 3D model.",
+"Form ur 3D-modellen": "Shape from the 3D model",
+"Klick i modellen fungerar inte med Runt om. Använd 3D grov och 3D fin.": "Clicking the model does not work with Rotary. Use 3D rough and 3D finish.",
+"Stäng av Runt om först: där vrids stången med knappen Runt om.": "Turn off Rotary first: there the bar is turned with the Rotary button.",
+"Skär ut (STL-kant)": "Cut out (STL edge)",
+"Rensa fil": "Clear file",
+"Ta bort den inlästa filen (STL, ritning, bild eller kretskort) och börja om. Material, maskin, verktyg och egna texter är kvar.": "Remove the loaded file (STL, drawing, image or PCB) and start over. Stock, machine, tools and your own texts are kept.",
+"Ingen fil är inläst.": "No file is loaded.",
+"Vilken enhet är filen i?": "Which unit is the file in?",
+"Modellen är större än maskinen": "The model is larger than the machine",
+"Filens enhet": "File unit",
+"1:1 (som i filen)": "1:1 (as in the file)",
+"Storlek 100 % och modellens egen höjd: samma mått som i STL-filen": "Size 100 % and the model's own height: same dimensions as in the STL file",
+"Gör modellen mindre (lika mycket åt alla håll) så att den får plats med 3 mm marginal": "Make the model smaller (equally in all directions) so that it fits with a 3 mm margin",
+"STL-filer säger inte vilken enhet de har. Är modellen alldeles för liten eller stor, välj den enhet den är ritad i.": "STL files do not say which unit they use. If the model is far too small or large, choose the unit it was drawn in.",
+"Millimeter": "Millimetres",
+"Centimeter": "Centimetres",
+"Tum": "Inches",
+"Meter": "Metres",
+"✓ 1:1, samma mått som i STL-filen.": "✓ 1:1, same dimensions as in the STL file."
+},
+"templates": [
+[
+"Sida {0} av {1}",
+"Side {0} of {1}"
+],
+[
+"Vänder materialet till sida {0} …",
+"Flipping the stock to side {0} …"
+],
+[
+"Det som ska fräsas är {0} × {1} mm.",
+"The part to mill is {0} × {1} mm."
+],
+[
+"Det som ska fräsas är {0} × {1} mm. ⚠ Materialet behöver vara minst {2} × {3} mm för att styrhålen ska få plats. Tryck Anpassa.",
+"The part to mill is {0} × {1} mm. ⚠ The stock must be at least {2} × {3} mm for the dowel holes to fit. Press Fit."
+],
+[
+"Vy {0} av {1}",
+"View {0} of {1}"
+],
+[
+"Vrider stången till vy {0} …",
+"Turning the bar to view {0} …"
+],
+[
+"{0}: dra med musen {1}. Dubbelklicka på en figur för exakta mått. Esc avslutar.",
+"{0}: drag with the mouse {1}. Double-click a shape for exact dimensions. Esc ends."
+],
+[
+"Ritade {0} – den är markerad. Välj t.ex. + Profil, Ficka eller Gravera (profil på linjen).",
+"Drew {0} – it is selected. Choose e.g. + Profile, Pocket or Engrave (profile on the line)."
+],
+[
+"Flyttade {0} X {1} mm, Y {2} mm. Tryck Generera (Ctrl+R).",
+"Moved {0} X {1} mm, Y {2} mm. Press Generate (Ctrl+R)."
+],
+[
+"Tog bort {0} objekt.",
+"Removed {0} objects."
+],
+[
+"Rektangel {0} × {1} mm",
+"Rectangle {0} × {1} mm"
+],
+[
+"Cirkel Ø {0} mm",
+"Circle Ø {0} mm"
+],
+[
+"Linje {0} mm",
+"Line {0} mm"
+],
+[
+"Cirkel Ø {0} mm, mitt X {1} Y {2}",
+"Circle Ø {0} mm, centre X {1} Y {2}"
+],
+[
+"Byt till T{0}: {1}",
+"Change to T{0}: {1}"
+],
+[
+"Verktyg: {0}, D{1} mm",
+"Tool: {0}, D{1} mm"
+],
+[
+"Material: {0} x {1} x {2} mm",
+"Stock: {0} x {1} x {2} mm"
+],
+[
+"Matning efter ingrepp: {0}-{1} % av verktygets matning",
+"Feed by engagement: {0}-{1} % of the tool feed"
+],
+[
+"{0} del {1} av {2}",
+"{0} part {1} of {2}"
+],
+[
+"Filtypen {0} stöds inte. Använd DXF eller SVG.",
+"The file type {0} is not supported. Use DXF or SVG."
+],
+[
+"Okänt uttryck i makro: {0}",
+"Unknown expression in macro: {0}"
+],
+[
+"Okänd apertur: {0}",
+"Unknown aperture: {0}"
+],
+[
+"Okänt makro {0}",
+"Unknown macro {0}"
+],
+[
+"Låtsas-CNC lyssnar på socket://localhost:{0}",
+"Fake CNC listening on socket://localhost:{0}"
+],
+[
+"== Ansluten från {0}:{1}",
+"== Connected from {0}:{1}"
+],
+[
+"   spindel PÅ S{0}",
+"   spindle ON S{0}"
+],
+[
+"!! BUFFERTEN SVÄMMADE ÖVER ({0} tecken > {1}). Sändaren skickar för mycket på en gång.",
+"!! THE BUFFER OVERFLOWED ({0} characters > {1}). The sender sends too much at once."
+],
+[
+"Modellen blir {0} × {1} mm och {2} mm djup.",
+"The model will be {0} × {1} mm and {2} mm deep."
+],
+[
+"Skärlängden är kortare än V-spetsens höjd ({0} mm).",
+"The cutting length is shorter than the height of the V tip ({0} mm)."
+],
+[
+"{0} (finns inte i biblioteket)",
+"{0} (not in the library)"
+],
+[
+"Ta bort {0}?",
+"Remove {0}?"
+],
+[
+"Modellen är {0} mm lång och {1} mm i tvärsnitt (största måttet). Ta en stång som är några mm grövre och minst 2 × fräsdiametern + 10 mm längre.",
+"The model is {0} mm long and {1} mm in cross-section (largest dimension). Use a bar a few mm thicker and at least 2 × the bit diameter + 10 mm longer."
+],
+[
+"Materialet ställs in på {0} mm tjockt. Använd en skiva med den tjockleken.",
+"The stock is set to {0} mm thick. Use a board of that thickness."
+],
+[
+"USB-porten (Windows: COM3 …, Linux: /dev/ttyUSB0 eller /dev/ttyACM0).\n{0} är låtsas-CNC:n (python -m cnccam.grblsim).",
+"The USB port (Windows: COM3 …, Linux: /dev/ttyUSB0 or /dev/ttyACM0).\n{0} is the fake CNC (python -m cnccam.grblsim)."
+],
+[
+"{0}  (låtsas-CNC)",
+"{0}  (fake CNC)"
+],
+[
+"Maskinen måste stå still och vara redo (nu: {0}).",
+"The machine must be standing still and ready (now: {0})."
+],
+[
+"== {0} nollställd här",
+"== {0} zeroed here"
+],
+[
+"Fräsen lyfter till säker höjd och åker {0}.{1}\n\nRäcker maskinens rörelse åt det hållet? Annars kör den in i gränsbrytaren.",
+"The bit lifts to the safe height and moves {0}.{1}\n\nDoes the machine have enough travel in that direction? Otherwise it runs into the limit switch."
+],
+[
+"Ligger plattan ({0} mm) under fräsen och sitter klämman på fräsen?\n\nFräsen söker högst {1} mm nedåt.",
+"Is the plate ({0} mm) under the bit and is the clip on the bit?\n\nThe bit searches at most {1} mm downwards."
+],
+[
+"== Mäter Z med touch plate ({0} mm)",
+"== Measuring Z with touch plate ({0} mm)"
+],
+[
+"<b>{0}</b><br>Fräs: <b>{1}</b><ul><li>Är materialet ({2} × {3} × {4} mm) ordentligt fast?</li><li>Är nollpunkten satt ({5})?</li><li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?",
+"<b>{0}</b><br>Bit: <b>{1}</b><ul><li>Is the stock ({2} × {3} × {4} mm) properly fixed?</li><li>Is the origin set ({5})?</li><li>Are you wearing safety glasses and ready to press EMERGENCY STOP?</li></ul>Start?"
+],
+[
+"Mäter {0} punkter i X {1}–{2}, Y {3}–{4} mm.<ul><li>Klämman på fräsen, kabeln på kopparen eller folien.</li><li>Fräsen står vid nollpunkten, några mm över ytan.</li></ul>Maskinen pausar först så att du kan kontrollera. Starta?",
+"Measures {0} points in X {1}–{2}, Y {3}–{4} mm.<ul><li>The clip on the bit, the lead on the copper or the foil.</li><li>The bit is at the origin, a few mm above the surface.</li></ul>The machine pauses first so that you can check. Start?"
+],
+[
+"== Mäter höjdkarta ({0} punkter)",
+"== Measuring height map ({0} points)"
+],
+[
+"Projektets nollpunkt: <b>{0}</b> (ändras under Material). Materialet: {1} × {2} mm. Vänster/höger och främre/bakre gäller som i 2D-vyn (främre = nedre kanten i bilden, närmast dig på de flesta 3018).",
+"The project origin: <b>{0}</b> (changed under Material). The stock: {1} × {2} mm. Left/right and front/back are as in the 2D view (front = the bottom edge in the picture, closest to you on most 3018s)."
+],
+[
+"{0} satt mot {1}: fräsens mitt = {2} mm",
+"{0} set against {1}: bit centre = {2} mm"
+],
+[
+"Nollställ {0} här",
+"Zero {0} here"
+],
+[
+"Maskinen är i läget {0}. Den måste vara Redo (Idle). Vid larm: tryck Lås upp.",
+"The machine is in state {0}. It must be Ready (Idle). On alarm: press Unlock."
+],
+[
+"Matning {0} mm/min   Spindel {1} varv",
+"Feed {0} mm/min   Spindle {1} rpm"
+],
+[
+" av cirka {0}",
+" of about {0}"
+],
+[
+"== Mätningen klar ({0} mätningar)",
+"== Measurement done ({0} measurements)"
+],
+[
+"Klart när maskinen stannat. Nästa: {0}. Byt till fräs {1}.{2} Mät Z med touch plate{3} (X och Y ska vara kvar) och tryck Starta.",
+"Done when the machine has stopped. Next: {0}. Change to bit {1}.{2} Measure Z with the touch plate{3} (X and Y stay) and press Start."
+],
+[
+"{0} kant här",
+"{0} edge here"
+],
+[
+"Sätt {0} i mitten",
+"Set {0} in the middle"
+],
+[
+"<b>Du behöver bara ett X-värde och ett Y-värde.</b> Nollpunkten är {0}, så nudda <b>{1} kant</b> (sätter X) och <b>{2} kant</b> (sätter Y), de gröna knapparna med ★. Ordningen spelar ingen roll. De andra två knapparna behövs inte.",
+"<b>You only need one X value and one Y value.</b> The origin is {0}, so touch the <b>{1} edge</b> (sets X) and the <b>{2} edge</b> (sets Y), the green buttons with ★. The order does not matter. The other two buttons are not needed."
+],
+[
+"Mät båda kanterna för {0} först.",
+"Measure both edges for {0} first."
+],
+[
+"{0}\n\nKontrollera USB-kabeln och att inget annat program (Candle, UGS) har porten öppen. På Linux kan du behöva vara med i gruppen dialout.",
+"{0}\n\nCheck the USB cable and that no other program (Candle, UGS) has the port open. On Linux you may need to be in the dialout group."
+],
+[
+"Vy {0} klar. Lossa stången och vrid den {1} MOT DIG (ovansidan rullar mot framkanten). Spänn fast den mot samma anslag. Sätt i fräs {{tools}}. Nolla sedan X mot stångens vänstra ände och Y mot framkanten (Hjälp att sätta X/Y), och Z med plattan. Tryck Starta för {2}.",
+"View {0} done. Loosen the bar and turn it {1} TOWARDS YOU (the top rolls towards the front edge). Clamp it against the same stop. Insert bit {{tools}}. Then zero X against the left end of the bar and Y against the front edge (Help setting X/Y), and Z with the plate. Press Start for {2}."
+],
+[
+"första kanten {0}",
+"first edge {0}"
+],
+[
+"uppmätt {0} mm (projektet säger {1} mm)",
+"measured {0} mm (the project says {1} mm)"
+],
+[
+"Sätter {0}. Fräsen står utanför materialet och nuddar {1}",
+"Setting {0}. The bit is outside the stock and touches {1}"
+],
+[
+"<b>Sparade filer:</b><ol>{0}</ol>\n<b>Så kör du maskinen</b><ol>\n<li>Skruva eller tejpa fast materialet ({1} × {2} × {3} mm) ordentligt på bordet.</li>\n<li>Sätt i fräsen <b>{4}</b> och dra åt.</li>\n<li>Kör fräsen till nollpunkten: <b>{5}</b>. Nollställ X, Y och Z.<br>\n Tips för Z: lägg ett papper under fräsen och sänk tills papperet nästan fastnar.</li>\n<li>Spindeln: filen skickar <b>S{6}</b> för fullt varv. Skriv <b>$$</b> i\n Candle/UGS och kolla att <b>$30</b> är {7} (eller lägre). Är $30 högre går spindeln långsamt.</li>\n<li>Ta på skyddsglasögon. Håll händerna borta när fräsen snurrar.</li>\n<li>Öppna filen i Candle eller UGS och tryck <b>Send</b>. Var redo att trycka stopp.</li>\n</ol>",
+"<b>Saved files:</b><ol>{0}</ol>\n<b>How to run the machine</b><ol>\n<li>Screw or tape the stock ({1} × {2} × {3} mm) firmly to the table.</li>\n<li>Insert the bit <b>{4}</b> and tighten it.</li>\n<li>Move the bit to the origin: <b>{5}</b>. Zero X, Y and Z.<br>\n Tip for Z: put a piece of paper under the bit and lower until the paper almost gets stuck.</li>\n<li>Spindle: the file sends <b>S{6}</b> for full speed. Type <b>$$</b> in\n Candle/UGS and check that <b>$30</b> is {7} (or lower). If $30 is higher the spindle runs slowly.</li>\n<li>Put on safety glasses. Keep your hands away while the bit spins.</li>\n<li>Open the file in Candle or UGS and press <b>Send</b>. Be ready to press stop.</li>\n</ol>"
+],
+[
+"<p><b>Tvåsidigt:</b> kör alla filer med <b>sida1</b> i namnet. De börjar med två styrhål. Lossa materialet, stick stift ({0} mm) i hålen i offerskivan och vänd materialet <b>{1}</b> över stiften. Nollställ bara Z på nya ovansidan och kör filerna med <b>sida2</b>.</p>",
+"<p><b>Two-sided:</b> run all files with <b>sida1</b> in the name. They start with two dowel holes. Loosen the stock, put pins ({0} mm) in the holes in the spoil board and flip the stock <b>{1}</b> over the pins. Zero only Z on the new top and run the files with <b>sida2</b>.</p>"
+],
+[
+"Allt som kan öppnas (*.dxf *.svg *.stl *.cncp *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp {0});;Ritningar (*.dxf *.svg);;3D-modeller (*.stl);;Kretskort: Gerber och borrfiler ({1});;Bilder: relief, litofan eller logga (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp);;Projekt (*.cncp)",
+"Everything that can be opened (*.dxf *.svg *.stl *.cncp *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp {0});;Drawings (*.dxf *.svg);;3D models (*.stl);;PCB: Gerber and drill files ({1});;Images: relief, lithophane or logo (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp);;Projects (*.cncp)"
+],
+[
+"Kretskort: {0} bearbetningar. Tryck Generera (Ctrl+R).",
+"PCB: {0} operations. Press Generate (Ctrl+R)."
+],
+[
+"Läste in {0}: {1} trianglar, {2} × {3} × {4} mm",
+"Loaded {0}: {1} triangles, {2} × {3} × {4} mm"
+],
+[
+"Läste in {0} former från {1}",
+"Loaded {0} shapes from {1}"
+],
+[
+"Vred allt {0}° {1}. Tryck Generera (Ctrl+R).",
+"Rotated everything {0}° {1}. Press Generate (Ctrl+R)."
+],
+[
+"La till texten \"{0}\" – den är markerad. Välj t.ex. + V-carve.",
+"Added the text \"{0}\" – it is selected. Choose e.g. + V-carve."
+],
+[
+"Vill du räkna om matning och skärdjup för {0} i alla bearbetningar?",
+"Do you want to recalculate feed and depth of cut for {0} in all operations?"
+],
+[
+"Ficka {0} mm",
+"Pocket {0} mm"
+],
+[
+"La till {0} ficka/fickor för modellens plana ytor.",
+"Added {0} pocket(s) for the flat surfaces of the model."
+],
+[
+"Beräknad tid: {0}",
+"Estimated time: {0}"
+],
+[
+"  ·  {0} verktyg (en fil per verktyg)",
+"  ·  {0} tools (one file per tool)"
+],
+[
+"Gerber och borrfiler ({0});;Alla filer (*)",
+"Gerber and drill files ({0});;All files (*)"
+],
+[
+"{0}: {1} × {2} mm, {3} mm djup. Lägg till 3D grov och 3D finish (eller kör guiden).",
+"{0}: {1} × {2} mm, {3} mm deep. Add 3D rough and 3D finish (or run the guide)."
+],
+[
+"<br><br><b>Uppdatera:</b> packa upp den nya zip-filen och kör <i>installera</i> igen. Verktyg, material, maskiner och inställningar ligger i din hemkatalog (mappen .cnccam) och finns kvar.<br><small>Programmet ligger i {0}</small>",
+"<br><br><b>Update:</b> unpack the new zip file and run <i>installera</i> again. Tools, materials, machines and settings are in your home folder (the .cnccam folder) and are kept.<br><small>The program is in {0}</small>"
+],
+[
+"   ·   Förra beräkningen: {0}",
+"   ·   Last calculation: {0}"
+],
+[
+"Hittar inte {0}",
+"Cannot find {0}"
+],
+[
+" – fräs: <b>{0}</b>",
+" – bit: <b>{0}</b>"
+],
+[
+"Inställningar – {0}",
+"Settings – {0}"
+],
+[
+"Kortet är <b>{0} × {1} mm</b>. Hål (mm): {2}.",
+"The board is <b>{0} × {1} mm</b>. Holes (mm): {2}."
+],
+[
+"Kunde inte läsa filerna: {0}",
+"Could not read the files: {0}"
+],
+[
+" {0} avlånga hål.",
+" {0} slotted holes."
+],
+[
+"⚠ {0} snabbförflyttning(ar) går genom material (röda prickar). Höj säker höjd eller ändra ordningen.",
+"⚠ {0} rapid move(s) go through material (red dots). Raise the safe height or change the order."
+],
+[
+"Låtsas-CNC (GRBL 1.1) – socket://localhost:{0}",
+"Fake CNC (GRBL 1.1) – socket://localhost:{0}"
+],
+[
+"I POcam: Skicka > port <b>socket://localhost:{0}</b>.  Logg: {1}",
+"In POcam: Send > port <b>socket://localhost:{0}</b>.  Log: {1}"
+],
+[
+"Matning {0} mm/min   Spindel {1}   Rader {2}   Kö {3}/15   Buffert {4}/128",
+"Feed {0} mm/min   Spindle {1}   Lines {2}   Queue {3}/15   Buffer {4}/128"
+],
+[
+"skär {0}",
+"cut {0}"
+],
+[
+"Maskin: <b>{0}</b> (byt under Material)",
+"Machine: <b>{0}</b> (change under Material)"
+],
+[
+"Steg {0} av {1}",
+"Step {0} of {1}"
+],
+[
+"{0} hål",
+"{0} holes"
+],
+[
+"Fräsningen tar ungefär <b>{0}</b>.<ol>{1}</ol>",
+"The milling takes about <b>{0}</b>.<ol>{1}</ol>"
+],
+[
+"<b>Bra att veta:</b><ul>{0}</ul>",
+"<b>Good to know:</b><ul>{0}</ul>"
+],
+[
+"{0} ({1} av {2})",
+"{0} ({1} of {2})"
+],
+[
+"Matning efter ingrepp misslyckades: {0}",
+"Feed by engagement failed: {0}"
+],
+[
+"Beräkningen misslyckades: {0}",
+"The calculation failed: {0}"
+],
+[
+"Ovansida: {0}",
+"Top: {0}"
+],
+[
+"Undersida: {0}",
+"Bottom: {0}"
+],
+[
+"Spår {0} mm",
+"Groove {0} mm"
+],
+[
+"Ingen fräs passar för hål {0} mm: hoppas över.",
+"No bit fits hole {0} mm: skipped."
+],
+[
+"Hål {0} mm ({1} st)",
+"Hole {0} mm ({1} pcs)"
+],
+[
+"Ingen fräs passar för {0}: hoppas över.",
+"No bit fits {0}: skipped."
+],
+[
+"Avlånga hål {0} mm ({1} st)",
+"Slotted holes {0} mm ({1} pcs)"
+],
+[
+"Hål {0}",
+"Hole {0}"
+],
+[
+"{0} x {1} punkter, höjdskillnad {2} till {3} mm (totalt {4} mm)",
+"{0} x {1} points, height difference {2} to {3} mm (total {4} mm)"
+],
+[
+"Loggen har {0} lyckade mätningar, men rutnätet har {1} punkter. Kopiera hela loggen från mätfilen (alla rader med PRB).",
+"The log has {0} successful measurements, but the grid has {1} points. Copy the whole log from the measurement file (all lines with PRB)."
+],
+[
+"{0} {1} × {2} mm, längd {3} mm, lager {4}",
+"{0} {1} × {2} mm, length {3} mm, layer {4}"
+],
+[
+"Fräsen kör först upp i Z och sedan mot gränsbrytarna ({0}, enligt $23), nuddar dem och backar lite. Det är meningen att den ska nudda brytarna.\n\nKör den åt fel håll: tryck NÖDSTOPP och ändra $23. Nollpunkten (X, Y, Z) behöver sättas om efteråt om du inte använder fasta koordinater.",
+"The bit first moves up in Z and then towards the limit switches ({0}, according to $23), touches them and backs off a little. It is meant to touch the switches.\n\nIf it goes the wrong way: press EMERGENCY STOP and change $23. The origin (X, Y, Z) must be set again afterwards unless you use fixed coordinates."
+],
+[
+"{0} mm åt {1}",
+"{0} mm to the {1}"
+],
+[
+"Fräsen har inte flyttats sedan {0} sattes ({1}). Den kan inte stå på två ställen samtidigt, så {2} ändrades inte. Jogga fräsen dit först och tryck sedan.",
+"The bit has not moved since {0} was set ({1}). It cannot be in two places at once, so {2} was not changed. Jog the bit there first and then press."
+],
+[
+" på rad {0} ({1})",
+" on line {0} ({1})"
+],
+[
+"Anslutningen bröts ({0}).",
+"The connection was lost ({0})."
+],
+[
+" Programmet var på rad {0}. GRBL kör klart det som låg i bufferten och stannar. Spindeln kan fortsätta snurra – stäng av den på maskinen.",
+" The program was at line {0}. GRBL finishes what was in the buffer and stops. The spindle may keep spinning – switch it off on the machine."
+],
+[
+"V-fräsen räcker bara till {0} mm djup – djupet har begränsats.",
+"The V-bit only reaches {0} mm depth – the depth has been limited."
+],
+[
+"Breda partier får platt botten på {0} mm djup. V-fräsen måste gå tätt där, vilket tar tid: stora plana ytor går fortare med en Ficka och planfräs först. Öka djupet om du vill ha spetsig V-botten.",
+"Wide areas get a flat bottom at {0} mm depth. The V-bit must go densely there, which takes time: large flat areas are faster with a Pocket and a flat end mill first. Increase the depth if you want a pointed V bottom."
+],
+[
+"Djupet {0} mm är mer än 0,5 mm djupare än materialet ({1} mm). Fräsen går ner i offerskivan.",
+"The depth {0} mm is more than 0.5 mm deeper than the stock ({1} mm). The bit goes into the spoil board."
+],
+[
+"Fasning med {0}° V-fräs blir brant och djup ({1} mm). En 90° V-fräs ger en vanlig 45°-fas.",
+"Chamfering with a {0}° V-bit becomes steep and deep ({1} mm). A 90° V-bit gives a normal 45° chamfer."
+],
+[
+"{0} kopparbitar ligger närmare en annan än fräsens bredd ({1} mm på {2} mm djup) och isoleras inte från den. Ta en smalare fräs, gå grundare eller öka avståndet i kretskortet.",
+"{0} copper pieces are closer to another than the bit width ({1} mm at {2} mm depth) and are not isolated from it. Use a narrower bit, go shallower or increase the spacing in the PCB."
+],
+[
+"Modellen är {0} mm i tvärsnitt men stången bara {1} mm. Ta en grövre stång eller skala ner modellen.",
+"The model is {0} mm in cross-section but the bar only {1} mm. Use a thicker bar or scale down the model."
+],
+[
+"Djupet {0} mm är för stort för {1}: spännhylsan kommer ner i materialet (utstick {2} mm). Dra ut fräsen mer eller fräs grundare.",
+"The depth {0} mm is too large for {1}: the collet comes down into the stock (stick-out {2} mm). Pull the bit out further or mill shallower."
+],
+[
+"Djupet {0} mm är större än skärlängden {1} mm. Skaftet ({2} mm) är tjockare än skäret och kommer att gnida mot väggarna.",
+"The depth {0} mm is larger than the cutting length {1} mm. The shank ({2} mm) is thicker than the flutes and will rub against the walls."
+],
+[
+"Djupet {0} mm är större än skärlängden {1} mm: skaftet gnider mot väggarna och spånen kommer inte ut.",
+"The depth {0} mm is larger than the cutting length {1} mm: the shank rubs against the walls and the chips do not come out."
+],
+[
+"Sidsteget {0} mm är bredare än spetsen på {1}, så plana ytor får ränder ca {2} mm djupa. Välj sidsteg högst {3} % ({4} mm) för en slät yta.",
+"The stepover {0} mm is wider than the tip of {1}, so flat surfaces get grooves about {2} mm deep. Choose a stepover of at most {3} % ({4} mm) for a smooth surface."
+],
+[
+"{0} % av modellens yta når inte {1}: V-fräsen gör väggarna sneda ({2}°), inte lodräta. Vill du ha raka väggar, finfräs med en liten planfräs eller kulfräs.",
+"{0} % of the model surface does not reach {1}: the V-bit makes the walls slanted ({2}°), not vertical. For straight walls, finish with a small flat or ball end mill."
+],
+[
+"{0} % av modellens yta når inte {1} – detaljerna är smalare än fräsen, så kanterna blir rundade. Välj en mindre fräs, eller använd Ficka/V-carve på STL-formerna om modellen har plana ytor och raka väggar.",
+"{0} % of the model surface does not reach {1} – the details are narrower than the bit, so the edges become rounded. Choose a smaller bit, or use Pocket/V-carve on the STL shapes if the model has flat surfaces and straight walls."
+],
+[
+"<b>{0}</b><br>{1}",
+"<b>{0}</b><br>{1}"
+],
+[
+"{0}  –  {1}, fas {2} mm (djup {3} mm)",
+"{0}  –  {1}, chamfer {2} mm (depth {3} mm)"
+],
+[
+"{0}  –  {1}, {2} mm",
+"{0}  –  {1}, {2} mm"
+],
+[
+"{0}  –  {1}",
+"{0}  –  {1}"
+],
+[
+"{0} st",
+"{0} pcs"
+],
+[
+"{0}\n\nAllt står i loggfilen:\n{1}\n\nSkicka gärna loggfilen, så går felet att rätta.",
+"{0}\n\nEverything is in the log file:\n{1}\n\nPlease send the log file so the error can be fixed."
+],
+[
+"Flyttar X {0} mm, Y {1} mm",
+"Moving X {0} mm, Y {1} mm"
+],
+[
+"Flyttade allt X {0} mm, Y {1} mm. Nu {2}–{3} × {4}–{5} mm.",
+"Moved everything X {0} mm, Y {1} mm. Now {2}–{3} × {4}–{5} mm."
+],
+[
+"Materialstorlek {0} × {1} × {2} mm",
+"Stock size {0} × {1} × {2} mm"
+],
+[
+"Modellen är {0} mm lång (X) och {1} × {2} mm i tvärsnitt (Y × Z). Ta en stång som är några mm grövre och minst 2 × fräsdiametern + 10 mm längre.",
+"The model is {0} mm long (X) and {1} × {2} mm in cross-section (Y × Z). Use a bar a few mm thicker and at least 2 × the bit diameter + 10 mm longer."
+],
+[
+"Modellen är {0} × {1} mm i tvärsnitt (Y × Z) men stången bara {2} × {3} mm. Ta en grövre stång eller skala ner modellen.",
+"The model is {0} × {1} mm in cross-section (Y × Z) but the bar only {2} × {3} mm. Use a thicker bar or scale down the model."
+],
+[
+"Modellen är {0} mm lång men stången bara {1} mm (X): inget blir kvar i ändarna som håller delen. Gör stången längre.",
+"The model is {0} mm long but the bar only {1} mm (X): nothing is left at the ends to hold the part. Make the bar longer."
+],
+[
+"Höjdkartan används. Z måste mätas på samma ställe som kartan nollställdes (X {0}, Y {1}), annars blir djupet fel.\n\nÅka dit nu? Lägg sedan plattan under fräsen och nollställ Z igen.",
+"The height map is in use. Z must be measured at the same spot where the map was zeroed (X {0}, Y {1}), otherwise the depth will be wrong.\n\nGo there now? Then put the plate under the bit and set Z again."
+],
+[
+"== Åker till höjdkartans nollpunkt X{0} Y{1}",
+"== Going to the height map's zero point X{0} Y{1}"
+],
+[
+"Kvar ovanför modellen: störst {0} mm, {1} % av ytan har mer än {2} mm kvar.",
+"Left above the model: at most {0} mm, {1} % of the surface has more than {2} mm left."
+],
+[
+"⚠ Spännhylsan går ner i materialet i {0}, upp till {1} mm (orange prickar). Dra ut fräsen mer, ta en längre fräs eller fräs grundare.",
+"⚠ The collet goes down into the material in {0}, up to {1} mm (orange dots). Pull the bit out further, use a longer bit or cut shallower."
+],
+[
+"⚠ Skaftet går ner i materialet i {0}, upp till {1} mm ovanför skärlängden (orange prickar). Ta en fräs med längre skär eller fräs grundare.",
+"⚠ The shank goes down into the material in {0}, up to {1} mm above the flute length (orange dots). Use a bit with longer flutes or cut shallower."
+],
+[
+"⚠ Fräsen skär in i modellen i {0}, som mest {1} mm (rosa prickar).",
+"⚠ The bit cuts into the model in {0}, at most {1} mm (pink dots)."
+],
+[
+"Under musen: Z {0}",
+"Under the mouse: Z {0}"
+],
+[
+"Under musen: Z {0} (G-kod: Z {1})",
+"Under the mouse: Z {0} (G-code: Z {1})"
+],
+[
+"{0}. Klicka för att fräsa här.",
+"{0}. Click to mill here."
+],
+[
+"Z {0} under materialets ovansida",
+"Z {0} below the top of the stock"
+],
+[
+"G-kod (Z0 på bordet): Z {0}",
+"G-code (Z0 on the table): Z {0}"
+],
+[
+"I STL-filen: Z {0}",
+"In the STL file: Z {0}"
+],
+[
+"I STL-filen: Z {0} (modellen är inte 1:1!)",
+"In the STL file: Z {0} (the model is not 1:1!)"
+],
+[
+"Ficka {0} djup",
+"Pocket {0} deep"
+],
+[
+"Ficka {0} djup + {1} djupare nivå i den",
+"Pocket {0} deep + {1} deeper level inside"
+],
+[
+"Ficka {0} djup + {1} djupare nivåer i den",
+"Pocket {0} deep + {1} deeper levels inside"
+],
+[
+"Ficka {0} djup, bara den här nivån",
+"Pocket {0} deep, this level only"
+],
+[
+"Ficka genom modellen ({0})",
+"Pocket through the model ({0})"
+],
+[
+"Hål Ø {0}, genom modellen",
+"Hole Ø {0}, through the model"
+],
+[
+"Hål Ø {0}, {1} djupt",
+"Hole Ø {0}, {1} deep"
+],
+[
+"Plana ner till Z {0} runt om",
+"Face down to Z {0} all around"
+],
+[
+"Fräs bort runt kanten ner till Z {0}",
+"Clear around the edge down to Z {0}"
+],
+[
+"Profil längs kanten, {0} djup",
+"Profile along the edge, {0} deep"
+],
+[
+"Z {0} vid golvet",
+"Z {0} at the floor"
+],
+[
+"Z {0} vid foten av väggen",
+"Z {0} at the foot of the wall"
+],
+[
+"Z {0} vid foten av väggen (genom modellen)",
+"Z {0} at the foot of the wall (through the model)"
+],
+[
+"Lutande eller rund yta, Z {0}. Sådana ytor fräses med 3D grov och 3D fin.",
+"Sloped or curved surface, Z {0}. Such surfaces are milled with 3D rough and 3D finish."
+],
+[
+"Ytan ligger i materialets ovansida (Z {0}). Här behöver inget fräsas.",
+"The face is at the top of the stock (Z {0}). Nothing needs to be milled here."
+],
+[
+"Z {0}. Hittade inget område att fräsa här.",
+"Z {0}. Found no area to mill here."
+],
+[
+"⚠ Z stämmer inte med STL-filen: {0}",
+"⚠ Z does not match the STL file: {0}"
+],
+[
+"⚠ Modellen går ner till Z {0} men materialet är bara {1} tjockt",
+"⚠ The model goes down to Z {0} but the stock is only {1} thick"
+],
+[
+"Ficka {0} (STL)",
+"Pocket {0} (STL)"
+],
+[
+"Plana till Z {0}",
+"Face to Z {0}"
+],
+[
+"Profil {0} (STL-kant)",
+"Profile {0} (STL edge)"
+],
+[
+"Kunde inte förstå klicket: {0}",
+"Could not understand the click: {0}"
+],
+[
+"Läste in {0}: {1} trianglar, {2} × {3} × {4} mm",
+"Loaded {0}: {1} triangles, {2} × {3} × {4} mm"
+],
+[
+"Tog bort {0}.",
+"Removed {0}."
+],
+[
+"Filen räknas nu i {0}: {1} × {2} × {3} mm.",
+"The file is now read in {0}: {1} × {2} × {3} mm."
+],
+[
+"Storlek {0} % av STL-filen.",
+"Size {0} % of the STL file."
+],
+[
+"Modellen blir {0} × {1} mm och {2} mm djup.",
+"The model will be {0} × {1} mm and {2} mm deep."
+]
+]
+}
