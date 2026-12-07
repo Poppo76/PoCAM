@@ -681,10 +681,6 @@ class ModelDialog(QDialog):
         from ..model3d import _rot
         x, y, z = self.size
         box = np.array([[sx, sy, sz] for sx in (0, x) for sy in (0, y) for sz in (0, z)], float)
-        o = getattr(self.p.model_placement, "orient", None)
-        if o is not None and len(o) == 9:
-            # Fri vridning ("den här ytan nedåt") görs först, som i model3d.orientation
-            box = box @ np.asarray(o, float).reshape(3, 3).T
         box = box @ _rot("x", self.rx.currentData()).T @ _rot("z", self.rz.currentData()).T
         d = box.max(axis=0) - box.min(axis=0)
         return d * self._unit_ratio()

@@ -42,3 +42,29 @@ def test_model_to_bottom_and_top(win):
     d.apply()
     P = place(w.model, p.model_placement, p.stock)
     assert P[:, :, 2].max() == pytest.approx(0, abs=0.01)
+
+
+def test_buttons_visible_in_dialog(win):
+    from PySide6.QtWidgets import QPushButton
+    from cnccam.gui.dialogs import ModelDialog
+    w = win
+    assert w.load_model_file(str(EX / "kupol.stl"))
+    d = ModelDialog(w.project, model_size(w.model), w)
+    d.show()
+    from PySide6.QtWidgets import QApplication
+    QApplication.processEvents()
+    b = [x for x in d.findChildren(QPushButton) if x.text() == "Lägg på botten"]
+    assert b and b[0].isVisibleTo(d) and b[0].isEnabled()
+    d.close()
+
+
+def test_click_menu_model_to_bottom(win):
+    w = win
+    assert w.load_model_file(str(EX / "kupol.stl"))
+    p = w.project
+    p.stock.thickness = max(p.stock.thickness, model_size(w.model)[2] + 5)
+    w._apply_model()
+    w.model_to_bottom()
+    assert w.placed_model[:, :, 2].min() == pytest.approx(-p.stock.thickness, abs=0.01)
+    w.model_to_top()
+    assert w.placed_model[:, :, 2].max() == pytest.approx(0, abs=0.01)
