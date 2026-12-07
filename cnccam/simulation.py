@@ -15,6 +15,10 @@ Två kontroller till (1.9):
 * **Skaft och spännhylsa** (``holder_hits``): går fräsen så djupt att skaftet
   ovanför skärlängden, eller spännhylsan ovanför utsticket, kommer ner i
   material som finns kvar, räknas det som en krock.
+
+Och (2.3.4) **spännjärn** (``clamps``): kommer fräsen, skaftet eller
+spännhylsan (verktygshuvudet) in i ett spännjärn räknas det som en krock
+(``clamp_hits``), även för snabbförflyttningar och ovanför materialet.
 """
 from __future__ import annotations
 
@@ -108,6 +112,10 @@ class HeightMap:
         self.gouge_marks: list[tuple[float, float, float]] = []
         self.holder: dict[int, OpHit] = {}            # bearbetning -> skaft/hylsa i material
         self.holder_marks: list[tuple[float, float, float]] = []
+        # Spännjärnen (clamps.clamp_list) och krockar med dem
+        self.clamps: list[dict] = []
+        self.clamp_hits: dict[int, OpHit] = {}        # bearbetning -> krock med spännjärn
+        self.clamp_marks: list[tuple[float, float, float]] = []
 
     def reset(self):
         self.z[:] = 0.0
@@ -116,11 +124,14 @@ class HeightMap:
         self.gouge_marks.clear()
         self.holder.clear()
         self.holder_marks.clear()
+        self.clamp_hits.clear()
+        self.clamp_marks.clear()
 
     def copy_state(self):
         from copy import deepcopy
         return (self.z.copy(), list(self.collisions), deepcopy(self.gouges),
-                list(self.gouge_marks), deepcopy(self.holder), list(self.holder_marks))
+                list(self.gouge_marks), deepcopy(self.holder), list(self.holder_marks),
+                deepcopy(self.clamp_hits), list(self.clamp_marks))
 
     def set_state(self, state):
         from copy import deepcopy
@@ -131,6 +142,9 @@ class HeightMap:
             self.gouge_marks = list(state[3])
             self.holder = deepcopy(state[4])
             self.holder_marks = list(state[5])
+        if len(state) > 6:
+            self.clamp_hits = deepcopy(state[6])
+            self.clamp_marks = list(state[7])
 
     # ------------------------------------------------------------ modellen
     def set_model(self, tris: np.ndarray | None) -> None:
@@ -227,9 +241,37 @@ class HeightMap:
         j1 = min(self.ny, int((max(y0, y1) + r) / dy) + 2)
         return i0, i1, j0, j1
 
+    def _check_clamps(self, s: "Step") -> None:
+        """Kommer fräsen, skaftet eller spännhylsan in i ett spännjärn?"""
+        from .clamps import reach, _seg_hits
+        zlow = min(s.z0, s.z1)
+        P = np.array([[s.x0, s.y0]], float)
+        Q = np.array([[s.x1, s.y1]], float)
+        for k, c in enumerate(self.clamps, 1):
+            if zlow >= c["z"] - HOLDER_TOL:
+                continue                    # hela verktyget är ovanför spännjärnet
+            rr = reach(s.tool, zlow, c)
+            if not _seg_hits(P, Q, c, rr)[0]:
+                continue
+            # Hur långt in, och var (närmaste punkten på spännjärnet)
+            from shapely.geometry import LineString, Point
+            from shapely.ops import nearest_points
+            from .clamps import clamp_box
+            seg = (Point(s.x0, s.y0) if (s.x0, s.y0) == (s.x1, s.y1)
+                   else LineString([(s.x0, s.y0), (s.x1, s.y1)]))
+            bx = clamp_box(c)
+            d = seg.distance(bx)
+            pt = nearest_points(bx, seg)[0]
+            what = ("fräsen" if rr <= s.tool.diameter / 2 + 1e-9 else "spännhylsan"
+                    if zlow + s.tool.stickout_len() < c["z"] else "skaftet")
+            self._note(self.clamp_hits, self.clamp_marks, s.op_index, rr - d,
+                       pt.x, pt.y, c["z"], f"{what}|{k}")
+
     def apply(self, s: Step) -> None:
         tool = s.tool
         r = tool.diameter / 2
+        if self.clamps:
+            self._check_clamps(s)
         if min(s.z0, s.z1) >= 0 and s.kind != RAPID:
             return  # ovanför materialet
         i0, i1, j0, j1 = self._window(s.x0, s.y0, s.x1, s.y1, r)

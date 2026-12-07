@@ -1707,6 +1707,22 @@
 [
 "Spännjärn {0} × {1} mm",
 "Clamp {0} × {1} mm"
+],
+[
+"Spännjärn {0} är i vägen: fräsen lyfts över det och fräser inte där (närmare än avståndet i sidled). Flytta spännjärnet om allt ska fräsas.",
+"Clamp {0} is in the way: the bit is lifted over it and does not cut there (closer than the side clearance). Move the clamp if everything should be cut."
+],
+[
+"⚠ KROCK: spännhylsan går in i spännjärn {0} i {1} (röda prickar). Räkna om banorna eller flytta spännjärnet.",
+"⚠ COLLISION: the collet runs into clamp {0} in {1} (red dots). Recalculate the toolpaths or move the clamp."
+],
+[
+"⚠ KROCK: skaftet går in i spännjärn {0} i {1} (röda prickar). Räkna om banorna eller flytta spännjärnet.",
+"⚠ COLLISION: the shank runs into clamp {0} in {1} (red dots). Recalculate the toolpaths or move the clamp."
+],
+[
+"⚠ KROCK: fräsen går in i spännjärn {0} i {1} (röda prickar). Räkna om banorna eller flytta spännjärnet.",
+"⚠ COLLISION: the bit runs into clamp {0} in {1} (red dots). Recalculate the toolpaths or move the clamp."
 ]
 ]
 }
