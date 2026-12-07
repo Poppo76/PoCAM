@@ -7,7 +7,7 @@ import math
 import numpy as np
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QSettings, QSize, QThread, Signal, QEventLoop
+from PySide6.QtCore import Qt, QTimer, QSettings, QSize, QThread, Signal, QEventLoop, QEvent
 from PySide6.QtGui import QAction, QKeySequence, QIcon
 from PySide6.QtWidgets import QWidget, QSizePolicy, QProgressBar, QPushButton
 from PySide6.QtWidgets import (QApplication, QMenu, QToolButton, QFileDialog, QLabel, QMainWindow, QMessageBox, QSplitter,
@@ -119,7 +119,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d = DrawingView()
         self.view3d = ToolpathView3D()
         self.tabs = QTabWidget()
-        self.tabs.setIconSize(QSize(20, 20))
+        self.tabs.setIconSize(QSize(16, 16))
         self.tabs.addTab(self.view2d, icon("tab2d"), "Ritning")
         self.tabs.addTab(self.view3d, icon("tab3d"), "Verktygsbanor 3D")
         self.simview = SimulationView()
@@ -208,7 +208,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         tb = QToolBar("Verktyg")
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        tb.setIconSize(QSize(24, 24))
+        tb.setIconSize(QSize(20, 20))
         tb.setObjectName("mainbar")
         self.addToolBar(tb)
         self.toolbar = tb
@@ -424,11 +424,14 @@ class MainWindow(StlClickMixin, QMainWindow):
             w.style().unpolish(w)
             w.style().polish(w)
         tb.setToolButtonStyle(Qt.ToolButtonIconOnly if mode == 2 else Qt.ToolButtonTextUnderIcon)
-        tb.setIconSize(QSize(24, 24) if mode == 0 else QSize(20, 20))
+        tb.setIconSize(QSize(20, 20) if mode == 0 else QSize(18, 18))
         for b in tb.findChildren(QToolButton):
             b.setToolButtonStyle(tb.toolButtonStyle())
+        g = tb.geometry()
         tb.adjustSize()
-        return tb.sizeHint().width()
+        width = tb.sizeHint().width()
+        tb.setGeometry(g)          # fönstret lägger ut fältet över hela bredden
+        return width
 
     def _fit_toolbar(self):
         if not hasattr(self, "_tb_widths"):
@@ -1394,11 +1397,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         """Små knappar uppe till vänster i ritningsfönstret: vrid allt."""
         bar = QWidget(self.view2d)
         bar.setObjectName("rotatebar")
-        bar.setStyleSheet(f"#rotatebar {{ background: {col('panel')}; border: 1px solid "
-                          f"{col('border')}; border-radius: 4px; }}")
+        bar.setAttribute(Qt.WA_StyledBackground, True)   # stilen kommer från temat
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(4, 2, 4, 2)
-        lay.setSpacing(2)
+        lay.setSpacing(1)
         self.rotate_buttons = {}
         self.view_acts = {}
 
@@ -1406,7 +1408,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             b = QToolButton(bar)
             b.setText(text)
             b.setIcon(icon(ic))
-            b.setIconSize(QSize(20, 20))
+            b.setIconSize(QSize(16, 16))
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setAutoRaise(True)
             b.setToolTip(tip + (f" ({shortcut})" if shortcut else ""))
@@ -1434,7 +1436,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         btn("refresh", "Uppdatera", "refresh", "Uppdatera vy: rita om allt (ritning, banor, 3D och "
             "simulering) från början, så att inget gammalt ligger kvar", self.refresh_view, "Ctrl+F5")
         sep = QLabel("Rita")
-        sep.setStyleSheet(f"color: {col('muted')}; padding-left: 10px")
+        sep.setStyleSheet("padding-left: 8px; padding-right: 2px")
         lay.addWidget(sep)
         self.draw_buttons = {}
         for k, text, tip in (("line", "Linje", "Rita en linje: dra från start till slut"),
@@ -1446,7 +1448,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             b = QToolButton(bar)
             b.setText(text)
             b.setIcon(icon("draw_" + k))
-            b.setIconSize(QSize(20, 20))
+            b.setIconSize(QSize(16, 16))
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setAutoRaise(True)
             b.setCheckable(True)
@@ -1468,12 +1470,48 @@ class MainWindow(StlClickMixin, QMainWindow):
             lay.addWidget(b)
             self.draw_buttons[k] = b
         lbl = QLabel("Vrid")
-        lbl.setStyleSheet(f"color: {col('muted')}; padding-left: 2px")
+        lbl.setStyleSheet("padding-left: 4px; padding-right: 2px")
         lay.insertWidget(0, lbl)
+        self._rotate_labels = (lbl, sep)
         bar.adjustSize()
         bar.move(8, 8)
         bar.show()
         self.rotate_bar = bar
+        self._rotate_bar_compact = False
+        self.view2d.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        # Ritverktygen: text bredvid ikonerna när det får plats, annars bara
+        # ikoner (texten syns som verktygstips), så att inget hamnar utanför kanten
+        if obj is getattr(self, "view2d", None) and ev.type() == QEvent.Resize:
+            self._fit_rotate_bar()
+        return super().eventFilter(obj, ev)
+
+    def _fit_rotate_bar(self):
+        """0 = text på alla, 1 = bara ikon på vyknapparna, 2 = bara ikoner."""
+        bar = getattr(self, "rotate_bar", None)
+        if bar is None:
+            return
+        room = self.view2d.width() - 16
+        rb, db = self.rotate_buttons, self.draw_buttons
+        minor = [rb[k] for k in ("any", "fit", "center", "refresh") if k in rb]
+        rest = [b for k, b in rb.items() if k not in ("ccw", "cw") and b not in minor] + list(db.values())
+
+        def set_level(level):
+            for b in minor:
+                b.setToolButtonStyle(Qt.ToolButtonIconOnly if level >= 1 else Qt.ToolButtonTextBesideIcon)
+            for b in rest:
+                b.setToolButtonStyle(Qt.ToolButtonIconOnly if level >= 2 else Qt.ToolButtonTextBesideIcon)
+            for lab in self._rotate_labels:
+                lab.setVisible(level < 2)
+            bar.layout().activate()
+            bar.adjustSize()
+
+        for level in (0, 1, 2):
+            set_level(level)
+            if bar.sizeHint().width() <= room:
+                break
+        self._rotate_bar_compact = level
 
     def raw_bounds(self):
         """Filens ritning vriden men inte flyttad (drawing_offset läggs till efteråt)."""
