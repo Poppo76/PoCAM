@@ -245,12 +245,22 @@ def test_collision_and_near_warnings(lib):
     d = Drawing([rect(10, 5, 100, 60)])          # profilen går rakt igenom spännjärnet
     p.operations = [Operation(PROFILE, "flat3175", shape_ids=[0], depth=1)]
     tp = generate_all(p, d, lib)[0]
-    assert any("KROCK" in w and "spännjärn 1" in w for w in tp.warnings)
-    # Strax utanför spännjärnet men inom avståndet: bara en varning om avståndet
+    # 2.3.4: banan lyfts över spännjärnet i stället för att krocka
+    assert not any("KROCK" in w for w in tp.warnings)
+    assert any("Spännjärn 1 är i vägen" in w for w in tp.warnings)
+    assert clamps_mod.collisions(tp, p) == []
+    # Utan lyftet hade det varit en krock
+    raw = generate(p.operations[0], lib.get("flat3175"), d, p)
+    assert clamps_mod.collisions(raw, p) == [(1, "hit")]
+    # Strax utanför spännjärnet men inom avståndet: lyfts också (2.3.4)
     p.clamps = [{"x": 50, "y": -10, "w": 20, "h": 10, "z": 12}]
     tp = generate_all(p, d, lib)[0]
     assert not any("KROCK" in w for w in tp.warnings)
-    assert any("närmare spännjärn 1" in w for w in tp.warnings)
+    assert clamps_mod.collisions(tp, p) == []
+    assert any("Spännjärn 1 är i vägen" in w for w in tp.warnings)
+    # Utan lyftet hade banan bara gått för nära
+    raw = generate(p.operations[0], lib.get("flat3175"), d, p)
+    assert clamps_mod.collisions(raw, p) == [(1, "near")]
 
 
 def test_gcode_starts_and_travels_above_clamps(lib):
@@ -339,7 +349,9 @@ def test_draw_clamp_in_drawing(win):
     op = w.project.operations[-1]
     assert op.lead_in                               # nya profiler får mjuk in- och utkörning
     w.recompute()
-    assert any("KROCK" in x for x in w.panel.warnings.get(op.id, []))
+    # 2.3.4: profilen lyfts över spännjärnet (ingen krock kvar), med en varning
+    assert any("i vägen" in x for x in w.panel.warnings.get(op.id, []))
+    assert not any("KROCK" in x for x in w.panel.warnings.get(op.id, []))
     w.set_draw_mode(None)
 
 

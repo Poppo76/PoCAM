@@ -121,6 +121,20 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.4 (verktygshuvudet undviker spännjärnen):
+- **Alla banor går runt spännjärnen**, inte bara fickorna: profiler, borrning, V-carve, fasning,
+  3D grov och 3D fin. Där en bana skulle gå in i ett spännjärn (eller närmare än avståndet i
+  sidled) lyfts fräsen över spännjärnet, går i sidled där uppe och ner igen på andra sidan.
+  Den biten fräses inte, och bearbetningen får en varning om det. Tidigare kom bara en
+  KROCK-varning och banan gick rakt igenom.
+- **Hela verktygshuvudet räknas**: går fräsen så djupt att spännhylsan (ER11-muttern, ca 16 mm)
+  eller skaftet kommer ner i spännjärnets höjd, håller banan avståndet från hylsan i stället för
+  från fräsen. Det beror på verktygets *utstick* och *skärlängd* i verktygsbiblioteket.
+- **Simuleringen visar krockar med spännjärn**: kommer fräsen, skaftet eller spännhylsan in i
+  ett spännjärn blir det röda prickar och en KROCK-rad under simuleringen.
+- På sida 2 vid tvåsidig fräsning flyttas inte banorna (spännjärnen sitter då någon annanstans),
+  där kommer bara varningen som förut.
+
 Nytt i 2.3.3 (nollpunkt var som helst):
 - Nollpunkten X/Y väljs genom att klicka på en bild av materialet: fyra hörn, **mitt på
   vänster, höger, främre eller bakre kant**, eller mitten.
@@ -159,9 +173,9 @@ Nytt i 2.3 (rena kanter, tajta hörn och spännjärn):
   - håller fickorna avståndet till dem i sidled (standard 3 mm från fräsens kant),
   - lyfts förflyttningar som annars skulle gå genom eller nära ett spännjärn till
     spännjärnets höjd + 3 mm, även mellan bearbetningarna, i början av G-koden och på väg hem,
-  - varnar programmet med **KROCK** om en bana går in i ett spännjärn (t.ex. en utskärning
-    rakt igenom det) och med en vanlig varning om den bara kommer för nära,
-  - syns spännjärnen som orange klossar i simuleringen.
+  - lyfts alla banor över spännjärnen där de annars skulle gå in i dem (från 2.3.4, se ovan),
+  - syns spännjärnen som orange klossar i simuleringen, och krockar med dem visas som röda
+    prickar.
 
   Spännjärnen räknas i materialets koordinater (nedre vänstra hörnet = 0, 0) och sparas i
   projektet. De gäller inte för Runt om.

@@ -460,7 +460,7 @@ def generate(op: Operation, tool: Tool, drawing: Drawing | None, project: Projec
     b = PathBuilder(project.machine, feed, plunge)
     b.bounds = (0.0, 0.0, project.stock.width, project.stock.height)
     from .clamps import keepout
-    b.keepout = keepout(project)
+    b.keepout = keepout(project, tool=tool, depth=getattr(op, "depth", None))
     if op.kind == PROFILE:
         _profile(op, tool, shapes, b, stepdown, tp)
     elif op.kind == POCKET:

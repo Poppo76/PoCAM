@@ -7,9 +7,15 @@ materialets ovansida. Programmet
 * lyfter förflyttningar (G0) över dem: en förflyttning som annars skulle gå
   genom eller för nära ett spännjärn går upp till spännjärnets höjd +
   ``clamp_z_margin`` först, i sidled där uppe och sedan ner igen,
-* varnar när en bana ändå går in i eller för nära ett spännjärn (t.ex. en
-  profil som går runt hela materialet). Det räknas för hela fräsen: radien
-  plus avståndet.
+* lyfter fräsningen över dem (2.3.4): där en bana (profil, 3D, borrning …)
+  skulle gå in i ett spännjärn går fräsen upp över spännjärnet, i sidled där
+  uppe och ner igen på andra sidan. Den biten fräses inte, och banan får en
+  varning om det,
+* varnar när en bana ändå går in i eller för nära ett spännjärn.
+
+Det räknas för hela verktygshuvudet, inte bara fräsen: går fräsen så djupt att
+skaftet eller spännhylsan (muttern) kommer ner i spännjärnets höjd räknas
+deras radie i stället för fräsens (``reach``).
 
 Ett spännjärn är en dict {"x", "y", "w", "h", "z"}: nedre vänstra hörnet
 (x, y) och storleken (w × h) i materialets koordinater (nedre vänstra hörnet
@@ -17,11 +23,16 @@ av materialet = 0, 0) och höjden z över materialets ovansida.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import shapely
 from shapely.geometry import box
 from shapely.ops import unary_union
 
+from .tools import holder_radius
+
+EDGE_TOL = 1e-3          # en bana precis på avståndet (mm) räknas inte som för nära
 DEFAULT_HEIGHT = 12.0     # en vanlig 3018-klammer står ca 10-15 mm över materialet
 
 
@@ -55,16 +66,51 @@ def clamp_box(c: dict, grow: float = 0.0):
     return box(c["x"] - grow, c["y"] - grow, c["x"] + c["w"] + grow, c["y"] + c["h"] + grow)
 
 
-def keepout(project, extra: float = 0.0):
+def reach(tool, z: float, c: dict) -> float:
+    """Hur långt från fräsens mitt verktyget når i sidled i spännjärnets höjd,
+    när spetsen är på höjden ``z``: fräsens radie, eller skaftets/spännhylsans
+    om de kommer ner under spännjärnets ovansida."""
+    if tool is None:
+        return 0.0
+    if not hasattr(tool, "stickout_len"):
+        return float(tool)                       # bara en radie
+    r = tool.diameter / 2
+    if z + tool.stickout_len() < c["z"]:
+        return max(r, holder_radius(tool))       # spännhylsan är nere i spännjärnets höjd
+    if z + tool.flute_len() < c["z"]:
+        return max(r, tool.shank_d() / 2)        # skaftet
+    return r
+
+
+def _reach_arr(tool, z: np.ndarray, c: dict) -> np.ndarray:
+    """``reach`` för många höjder på en gång."""
+    if not hasattr(tool, "stickout_len"):
+        return np.full(len(z), float(tool or 0.0))
+    r = tool.diameter / 2
+    out = np.full(len(z), r)
+    out = np.where(z + tool.flute_len() < c["z"], max(r, tool.shank_d() / 2), out)
+    return np.where(z + tool.stickout_len() < c["z"], max(r, holder_radius(tool)), out)
+
+
+def keepout(project, extra: float = 0.0, tool=None, depth: float | None = None):
     """Ytan som materialet får fräsas fram till: spännjärnen + avståndet i sidled.
 
     Används för fickor: fickan minus den här ytan, och sedan fräsens radie inåt
-    som vanligt, ger att fräsens kant håller avståndet. None om inga spännjärn."""
+    som vanligt, ger att fräsens kant håller avståndet. Med ``tool`` och
+    ``depth``: kommer spännhylsan (eller skaftet) ner i spännjärnets höjd på
+    det djupet växer ytan med så mycket som den är bredare än fräsen.
+    None om inga spännjärn."""
     cl = clamp_list(project)
     if not cl:
         return None
     m = max(float(getattr(project, "clamp_margin", 3.0)), 0.0) + extra
-    return unary_union([clamp_box(c, m).buffer(0) for c in cl])
+    boxes = []
+    for c in cl:
+        g = m
+        if tool is not None and depth is not None and hasattr(tool, "stickout_len"):
+            g += max(reach(tool, -abs(depth), c) - tool.diameter / 2, 0.0)
+        boxes.append(clamp_box(c, g).buffer(0))
+    return unary_union(boxes)
 
 
 def clear_height(project) -> float | None:
@@ -93,25 +139,28 @@ def _seg_hits(P: np.ndarray, Q: np.ndarray, c: dict, reach: float) -> np.ndarray
         segs[same, 1] += 1e-6          # en punkt: gör en kort sträcka av den
         lines = shapely.linestrings(segs)
         d = shapely.distance(lines, clamp_box(c))
-        hit[idx] = d < reach - 1e-6
+        hit[idx] = d < reach - EDGE_TOL
     return hit
 
 
-def safe_rapid(project, a, b, r: float) -> list[tuple[float, float, float]]:
+def safe_rapid(project, a, b, r) -> list[tuple[float, float, float]]:
     """Förflyttning från a till b (x, y, z): punkterna att gå via så att den inte
-    går genom något spännjärn. Tom lista = det går bra rakt."""
+    går genom något spännjärn. Tom lista = det går bra rakt.
+
+    ``r`` är verktyget (då räknas spännhylsan med) eller bara fräsens radie."""
     cl = clamp_list(project)
     if not cl or a is None or b is None or None in a or None in b:
         return []
     if abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9:
         return []
     zm = max(float(getattr(project, "clamp_z_margin", 3.0)), 0.0)
-    reach = r + max(float(getattr(project, "clamp_margin", 3.0)), 0.0)
+    m_xy = max(float(getattr(project, "clamp_margin", 3.0)), 0.0)
     P = np.array([a[:2]], float)
     Q = np.array([b[:2]], float)
+    zlow = min(a[2], b[2])
     top = None
     for c in cl:
-        if min(a[2], b[2]) < c["z"] + zm - 1e-6 and _seg_hits(P, Q, c, reach)[0]:
+        if zlow < c["z"] + zm - 1e-6 and _seg_hits(P, Q, c, reach(r, zlow, c) + m_xy)[0]:
             top = max(top or -1e9, c["z"] + zm)
     if top is None:
         return []
@@ -123,13 +172,12 @@ def lift_rapids(tp, project) -> int:
     from .toolpath import Move, RAPID
     if not clamp_list(project) or not tp.moves:
         return 0
-    r = tp.tool.diameter / 2
     out = [tp.moves[0]]
     n = 0
     for m in tp.moves[1:]:
         p = out[-1]
         if m.kind == RAPID:
-            via = safe_rapid(project, (p.x, p.y, p.z), (m.x, m.y, m.z), r)
+            via = safe_rapid(project, (p.x, p.y, p.z), (m.x, m.y, m.z), tp.tool)
             if via:
                 n += 1
                 for x, y, z in via:
@@ -146,7 +194,6 @@ def collisions(tp, project) -> list[tuple[int, str]]:
     cl = clamp_list(project)
     if not cl or len(tp.moves) < 2:
         return []
-    r = tp.tool.diameter / 2
     m_xy = max(float(getattr(project, "clamp_margin", 3.0)), 0.0)
     zm = max(float(getattr(project, "clamp_z_margin", 3.0)), 0.0)
     A = np.array([(m.x, m.y, m.z) for m in tp.moves], float)
@@ -155,20 +202,211 @@ def collisions(tp, project) -> list[tuple[int, str]]:
     out = []
     for k, c in enumerate(cl, 1):
         low = zlow < c["z"] - 1e-6            # fräsen (eller hylsan) är nere i spännjärnets höjd
-        hit = _seg_hits(P, Q, c, r) & low
+        rr = _reach_arr(tp.tool, zlow, c)
+        hit = _hits_var(P, Q, c, rr) & low
         if hit.any():
             out.append((k, "hit"))
             continue
-        near = _seg_hits(P, Q, c, r + m_xy) & (zlow < c["z"] + zm - 1e-6)
+        near = _hits_var(P, Q, c, rr + m_xy) & (zlow < c["z"] + zm - 1e-6)
         if near.any():
             out.append((k, "near"))
     return out
+
+
+def _hits_var(P, Q, c, rr: np.ndarray) -> np.ndarray:
+    """Som ``_seg_hits`` men med olika räckvidd per sträcka."""
+    hit = np.zeros(len(P), bool)
+    for v in np.unique(rr):
+        sel = rr == v
+        hit[sel] = _seg_hits(P[sel], Q[sel], c, float(v))
+    return hit
+
+
+def _clip(p, q, x0, y0, x1, y1):
+    """Den del (t0, t1) av sträckan p -> q som ligger i rektangeln, eller None."""
+    t0, t1 = 0.0, 1.0
+    d = (q[0] - p[0], q[1] - p[1])
+    for k, lo, hi in ((0, x0, x1), (1, y0, y1)):
+        if abs(d[k]) < 1e-12:
+            if p[k] < lo or p[k] > hi:
+                return None
+            continue
+        a, b = (lo - p[k]) / d[k], (hi - p[k]) / d[k]
+        if a > b:
+            a, b = b, a
+        t0, t1 = max(t0, a), min(t1, b)
+        if t0 > t1:
+            return None
+    return t0, t1
+
+
+def _clip_circle(p, q, cx, cy, r):
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    fx, fy = p[0] - cx, p[1] - cy
+    a = dx * dx + dy * dy
+    c = fx * fx + fy * fy - r * r
+    if a < 1e-18:
+        return (0.0, 1.0) if c <= 0 else None
+    b = 2 * (fx * dx + fy * dy)
+    disc = b * b - 4 * a * c
+    if disc < 0:
+        return None
+    sq = math.sqrt(disc)
+    t0, t1 = max((-b - sq) / (2 * a), 0.0), min((-b + sq) / (2 * a), 1.0)
+    return (t0, t1) if t0 <= t1 else None
+
+
+def _clip_round(p, q, c, g):
+    """Den del (t0, t1) av sträckan p -> q som är närmare än ``g`` spännjärnet
+    (rektangeln med rundade hörn), eller None."""
+    x0, y0, x1, y1 = c["x"], c["y"], c["x"] + c["w"], c["y"] + c["h"]
+    parts = [_clip(p, q, x0 - g, y0, x1 + g, y1), _clip(p, q, x0, y0 - g, x1, y1 + g)]
+    parts += [_clip_circle(p, q, cx, cy, g) for cx in (x0, x1) for cy in (y0, y1)]
+    parts = [t for t in parts if t is not None]
+    if not parts:
+        return None
+    # Ytan är konvex, så delarna bildar en sammanhängande bit
+    return min(t[0] for t in parts), max(t[1] for t in parts)
+
+
+def avoid(tp, project) -> dict[int, int]:
+    """Lyft banan över spännjärnen där den annars skulle gå in i dem.
+
+    Där en rörelse (fräsning eller förflyttning) kommer närmare ett spännjärn
+    än verktygets räckvidd (fräsen, eller spännhylsan om den är nere i
+    spännjärnets höjd) + avståndet i sidled, går fräsen upp över alla
+    spännjärn vid kanten av den ytan, i sidled där uppe och ner igen där banan
+    kommer ut. Returnerar {spännjärnets nummer 1..: antal ställen där
+    fräsning hoppades över}."""
+    from .toolpath import Move, RAPID, PLUNGE
+    cl = clamp_list(project)
+    mv = tp.moves
+    if not cl or len(mv) < 2:
+        return {}
+    tool = tp.tool
+    m_xy = max(float(getattr(project, "clamp_margin", 3.0)), 0.0)
+    zm = max(float(getattr(project, "clamp_z_margin", 3.0)), 0.0)
+    lift_z = clear_height(project)
+    mach = getattr(project, "machine", None)
+    fast_gap = float(getattr(mach, "clearance", 1.0)) if mach is not None else 1.0
+    A = np.array([(m.x, m.y, m.z) for m in mv], float)
+    P, Q = A[:-1, :2], A[1:, :2]
+    zlow = np.minimum(A[:-1, 2], A[1:, 2])
+    # Rektanglarna (spännjärn + räckvidd + avstånd) per sträcka
+    boxes = []                       # per spännjärn: (x0, y0, x1, y1) per sträcka
+    cand = np.zeros(len(P), bool)
+    for c in cl:
+        g = _reach_arr(tool, zlow, c) + m_xy - EDGE_TOL / 2
+        low = zlow < c["z"] + zm - 1e-6
+        bx = (c["x"] - g, c["y"] - g, c["x"] + c["w"] + g, c["y"] + c["h"] + g, g)
+        lo, hi = np.minimum(P, Q), np.maximum(P, Q)
+        inb = (hi[:, 0] >= bx[0]) & (lo[:, 0] <= bx[2]) & (hi[:, 1] >= bx[1]) & (lo[:, 1] <= bx[3])
+        boxes.append((bx, low & inb))
+        cand |= low & inb
+    if not cand.any():
+        return {}
+
+    def point(p, q, t):
+        return (p.x + t * (q.x - p.x), p.y + t * (q.y - p.y), p.z + t * (q.z - p.z))
+
+    out = [mv[0]]
+    lifted = False
+    m0 = mv[0]
+    for c in cl:
+        if m0.z < c["z"] + zm - 1e-6 and _clip_round(
+                (m0.x, m0.y), (m0.x, m0.y), c, reach(tool, m0.z, c) + m_xy - EDGE_TOL / 2):
+            out = [Move(RAPID, m0.x, m0.y, max(lift_z, m0.z))]    # börjar vid ett spännjärn
+            lifted = True
+            break
+    skipped: dict[int, int] = {}
+    counted = set()
+
+    def come_down(x, y, z, kind, f):
+        out.append(Move(RAPID, x, y, lift_z))
+        fast = max(z, 0.0) + fast_gap      # snabbt ner till strax ovanför materialet
+        if kind == RAPID or z >= fast - 1e-9:
+            out.append(Move(RAPID, x, y, z))
+        else:
+            out.append(Move(RAPID, x, y, fast))
+            out.append(Move(PLUNGE, x, y, z, float(getattr(tool, "plunge", 0.0)) or f))
+
+    for i in range(len(P)):
+        p, q = mv[i], mv[i + 1]
+        spans = []
+        if cand[i]:
+            for k, (bx, sel) in enumerate(boxes, 1):
+                if sel[i]:
+                    t = _clip_round((p.x, p.y), (q.x, q.y), cl[k - 1], bx[4][i])
+                    seg = math.hypot(q.x - p.x, q.y - p.y)
+                    if t is not None and (seg < 1e-9 or (t[1] - t[0]) * seg > 1e-4):
+                        spans.append((t[0], t[1], k))
+        if (spans and q.kind == RAPID and not lifted and min(t[0] for t in spans) > 1e-9
+                and max(t[1] for t in spans) < 1 - 1e-9):
+            spans = []        # förflyttning förbi ett spännjärn: lift_rapids lyfter den hel
+        if not spans:
+            if lifted:
+                if q.kind == RAPID:
+                    out.append(Move(RAPID, p.x, p.y, lift_z))   # vidare därifrån som vanligt
+                else:
+                    come_down(p.x, p.y, p.z, q.kind, q.f)
+                lifted = False
+            out.append(q)
+            continue
+        # Slå ihop överlappande delar
+        spans.sort()
+        merged = []
+        for t0, t1, k in spans:
+            if merged and t0 <= merged[-1][1] + 1e-9:
+                merged[-1][1] = max(merged[-1][1], t1)
+                merged[-1][2].add(k)
+            else:
+                merged.append([t0, t1, {k}])
+        for t0, t1, ks in merged:
+            if t0 > 1e-9:
+                if lifted:
+                    come_down(p.x, p.y, p.z, q.kind, q.f)
+                    lifted = False
+                out.append(Move(q.kind, *point(p, q, t0), q.f))
+            if not lifted:
+                x, y, z = out[-1].x, out[-1].y, out[-1].z
+                if z < lift_z:
+                    out.append(Move(RAPID, x, y, lift_z))
+                lifted = True
+            if q.kind != RAPID:
+                for k in ks:
+                    if (k, id(q)) not in counted:
+                        counted.add((k, id(q)))
+                        skipped[k] = skipped.get(k, 0) + 1
+            last = point(p, q, t1)
+        if merged[-1][1] < 1 - 1e-9:
+            come_down(*last, q.kind, q.f)
+            lifted = False
+            out.append(q)
+        # annars slutar rörelsen inuti: fräsen är kvar där uppe
+    if lifted:
+        end = mv[-1]
+        out.append(Move(RAPID, end.x, end.y, max(lift_z, end.z)))
+    # Rensa rörelser som inte flyttar verktyget
+    clean = [out[0]]
+    for m in out[1:]:
+        c = clean[-1]
+        if abs(m.x - c.x) < 1e-9 and abs(m.y - c.y) < 1e-9 and abs(m.z - c.z) < 1e-9:
+            continue
+        clean.append(m)
+    tp.moves = clean
+    return skipped
 
 
 def check(tp, project) -> None:
     """Lyft förflyttningarna och lägg varningar på banan för krockar."""
     if not clamp_list(project):
         return
+    if getattr(tp.operation, "face", 1) != 2:
+        # Sida 2 (tvåsidig): spännjärnen sitter då någon annanstans, bara varna
+        for k, n in sorted(avoid(tp, project).items()):
+            tp.warnings.append(f"Spännjärn {k} är i vägen: fräsen lyfts över det och "
+                               "fräser inte där (närmare än avståndet i sidled). Flytta "
+                               "spännjärnet om allt ska fräsas.")
     lift_rapids(tp, project)
     m_xy = float(getattr(project, "clamp_margin", 3.0))
     for k, kind in collisions(tp, project):

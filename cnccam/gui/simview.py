@@ -201,6 +201,8 @@ class SimulationView(QWidget):
         self.model = None if self.rotary else model
         if self.model is not None:
             self.hm.set_model(self.model)
+        if isinstance(self.hm, HeightMap) and not self.flip:
+            self.hm.clamps = list(getattr(self, "clamps", None) or [])
         self.compare.setVisible(self.model is not None)
         self.snapshots = {0: self.hm.copy_state()}
         # Högst ca 200 MB sparade lägen, oavsett hur många steg banan har
@@ -613,6 +615,21 @@ class SimulationView(QWidget):
             lines.append(tr(f"⚠ {len(col)} snabbförflyttning(ar) går genom material (röda "
                             "prickar). Höj säker höjd eller ändra ordningen."))
         hm = self.hm
+        cm = getattr(hm, "clamp_marks", [])
+        if cm:
+            self.collision_item.setData(pos=np.array(list(col) + list(cm)))
+        for k, h in sorted(getattr(hm, "clamp_hits", {}).items()):
+            what, _, num = (h.what or "fräsen|1").partition("|")
+            name = self._op_name(k)
+            if what == "spännhylsan":
+                lines.append(tr(f"⚠ KROCK: spännhylsan går in i spännjärn {num} i {name} "
+                                "(röda prickar). Räkna om banorna eller flytta spännjärnet."))
+            elif what == "skaftet":
+                lines.append(tr(f"⚠ KROCK: skaftet går in i spännjärn {num} i {name} "
+                                "(röda prickar). Räkna om banorna eller flytta spännjärnet."))
+            else:
+                lines.append(tr(f"⚠ KROCK: fräsen går in i spännjärn {num} i {name} "
+                                "(röda prickar). Räkna om banorna eller flytta spännjärnet."))
         gm = getattr(hm, "gouge_marks", [])
         hmk = getattr(hm, "holder_marks", [])
         if self.gouge_item is not None:
