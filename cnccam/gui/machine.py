@@ -752,11 +752,14 @@ def _fmt(sec: float) -> str:
 
 
 def corner_edges(origin: str) -> dict | None:
-    """Vilka kanter som sätter X och Y för ett hörn ("low" = vänster/främre)."""
-    if origin not in ("bl", "tl", "br", "tr"):
-        return None
-    return {"X": "low" if origin[1] == "l" else "high",
-            "Y": "low" if origin[0] == "b" else "high"}
+    """Vilka kanter som sätter X och Y ("low" = vänster/främre, "high" =
+    höger/bakre). En axel vars nollpunkt ligger mitt på materialet får None:
+    den sätts bäst mitt emellan två kanter. None för mitten (båda axlarna)."""
+    from ..project import ORIGIN_XY_FRAC
+    fx, fy = ORIGIN_XY_FRAC.get(origin, (0.5, 0.5))
+    side = lambda f: "low" if f == 0 else "high" if f == 1 else None
+    want = {"X": side(fx), "Y": side(fy)}
+    return None if want["X"] is None and want["Y"] is None else want
 
 
 class XYZeroDialog(QDialog):
@@ -895,6 +898,14 @@ class XYZeroDialog(QDialog):
                 "Nollpunkten är materialets <b>mitt</b>: använd helst steg 3 nedan (mitt "
                 "emellan två kanter). Här räcker det också med <b>en X-kant och en Y-kant</b> "
                 "om materialets mått stämmer.")
+        elif want["X"] is None or want["Y"] is None:
+            mid, edge = ("X", "Y") if want["X"] is None else ("Y", "X")
+            name = {("X", "low"): "vänster kant", ("X", "high"): "höger kant",
+                    ("Y", "low"): "främre kant", ("Y", "high"): "bakre kant"}[(edge, want[edge])]
+            self.corner_note.setText(
+                f"Nollpunkten är {ORIGIN_XY_NAMES.get(origin, '').lower()}. Nudda <b>{name}</b> "
+                f"(sätter {edge}, knappen med ★). {mid} ligger mitt på materialet: använd "
+                f"steg 3 nedan för {mid}, eller nudda valfri {mid}-kant om materialets mått stämmer.")
         else:
             x = "vänster" if want["X"] == "low" else "höger"
             y = "främre" if want["Y"] == "low" else "bakre"

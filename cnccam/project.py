@@ -41,7 +41,17 @@ ORIGIN_XY_NAMES = {
     "tl": "Övre vänstra hörnet",
     "br": "Nedre högra hörnet",
     "tr": "Övre högra hörnet",
+    "l": "Mitt på vänstra kanten",
+    "r": "Mitt på högra kanten",
+    "b": "Mitt på nedre (främre) kanten",
+    "t": "Mitt på övre (bakre) kanten",
     "c": "Mitten",
+}
+# Nollpunkten som andel av bredd/djup: (0, 0) = nedre vänstra, (1, 1) = övre högra
+ORIGIN_XY_FRAC = {
+    "bl": (0.0, 0.0), "b": (0.5, 0.0), "br": (1.0, 0.0),
+    "l": (0.0, 0.5), "c": (0.5, 0.5), "r": (1.0, 0.5),
+    "tl": (0.0, 1.0), "t": (0.5, 1.0), "tr": (1.0, 1.0),
 }
 ORIGIN_Z_NAMES = {
     "top": "Materialets ovansida",
@@ -62,17 +72,29 @@ class Stock:
     thickness: float = 6.0    # Z, mm
     origin_xy: str = "bl"     # se ORIGIN_XY_NAMES
     origin_z: str = "top"     # se ORIGIN_Z_NAMES
+    # Förskjutning från den valda punkten, mm (t.ex. 10 mm in från hörnet när
+    # hörnet är skadat eller sitter under ett spännjärn)
+    origin_dx: float = 0.0
+    origin_dy: float = 0.0
 
     def origin(self) -> tuple[float, float, float]:
         """Nollpunkten i programmets interna koordinater."""
-        ox = {"bl": 0, "tl": 0, "br": self.width, "tr": self.width, "c": self.width / 2}
-        oy = {"bl": 0, "br": 0, "tl": self.height, "tr": self.height, "c": self.height / 2}
+        fx, fy = ORIGIN_XY_FRAC.get(self.origin_xy, (0.0, 0.0))
         oz = -self.thickness if self.origin_z == "bottom" else 0.0
-        return (ox.get(self.origin_xy, 0), oy.get(self.origin_xy, 0), oz)
+        return (fx * self.width + self.origin_dx, fy * self.height + self.origin_dy, oz)
+
+    def origin_xy_text(self) -> str:
+        t = f"X0 Y0 = {ORIGIN_XY_NAMES.get(self.origin_xy, '?').lower()}"
+        if self.origin_dx or self.origin_dy:
+            f = lambda v: f"{v:+.2f}".rstrip("0").rstrip(".")
+            t += f" (förskjuten X{f(self.origin_dx)} Y{f(self.origin_dy)} mm)"
+        return t
+
+    def origin_z_text(self) -> str:
+        return f"Z0 = {ORIGIN_Z_NAMES.get(self.origin_z, '?').lower()}"
 
     def origin_text(self) -> str:
-        return (f"X0 Y0 = {ORIGIN_XY_NAMES.get(self.origin_xy, '?').lower()}, "
-                f"Z0 = {ORIGIN_Z_NAMES.get(self.origin_z, '?').lower()}")
+        return f"{self.origin_xy_text()}, {self.origin_z_text()}"
 
 
 @dataclass

@@ -284,7 +284,8 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
     out.append(_comment(f"Verktyg: {tool.name}, D{_fmt(tool.diameter)} mm"))
     out.append(_comment(f"Material: {_fmt(project.stock.width)} x {_fmt(project.stock.height)} x "
                         f"{_fmt(project.stock.thickness)} mm"))
-    out.append(_comment(f"Nollpunkt: {project.stock.origin_text()}"))
+    out.append(_comment(f"Nollpunkt: {project.stock.origin_xy_text()}"))
+    out.append(_comment(f"Nollpunkt: {project.stock.origin_z_text()}"))
     if getattr(project.model_placement, "rotary", False):
         out.append(_comment("Runt om: kor vy 1, 2 ... i ordning. Mellan vyerna: vrid stangen "
                             "ett kvarts varv mot dig, nolla X mot anden, Y mot framkanten och "

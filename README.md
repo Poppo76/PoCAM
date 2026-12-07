@@ -111,14 +111,23 @@ Programmet frågar vad bilden ska bli:
 Som standard visas bara det viktigaste: verktyg, former, djup, hållflikar, in-/utkörning och hörnfrigång. Bocka i
 **Visa avancerade inställningar** för matning, varvtal, riktning, sidsteg med mera.
 
-**Nollpunkt:** väljs under *Material och maskin*. X/Y kan ligga i något av materialets fyra hörn
-eller i mitten, och Z på ovansidan eller undersidan (offerskivan). Standard är nedre vänstra
+**Nollpunkt:** väljs under *Material och maskin*. Klicka på en av nio punkter på materialet:
+de fyra hörnen, mitt på någon av de fyra kanterna eller mitten. Med *Förskjut nollpunkten* kan
+den flyttas några mm från punkten (t.ex. när hörnet är skadat eller sitter under ett spännjärn). Z på ovansidan eller undersidan (offerskivan). Standard är nedre vänstra
 hörnet och ovansidan. Nollpunkten visas som en vit prick i 2D-vyn. Kör maskinen dit och
 nollställ X, Y och Z innan du startar G-koden.
 
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.3.3 (nollpunkt var som helst):
+- Nollpunkten X/Y väljs genom att klicka på en bild av materialet: fyra hörn, **mitt på
+  vänster, höger, främre eller bakre kant**, eller mitten.
+- **Förskjut nollpunkten** X/Y i mm från den valda punkten. G-koden, 2D-/3D-vyn, touch plate
+  och *Sätt X och Y* följer med. Vid en kantmitt visar *Sätt X och Y* vilken kant som ska
+  nuddas och att den andra axeln sätts mitt emellan två kanter.
+- G-kodens huvud skriver nollpunkten på två rader, så att inget kapas.
 
 Nytt i 2.3.1 och 2.3.2 (modellen på materialets botten):
 
