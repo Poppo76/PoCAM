@@ -787,7 +787,8 @@ def tool_mesh(tool, length: float | None = None, cols: int = 32):
     prof.append((so, rs))
     from ..tools import holder_radius
     cr = holder_radius(tool)
-    prof += [(so, cr * 0.8), (so + 2, cr), (so + 14, cr), (so + 14, 0.0)]
+    hl = tool.holder_len() if hasattr(tool, "holder_len") else 14.0
+    prof += [(so, cr * 0.8), (so + min(2.0, hl / 3), cr), (so + hl, cr), (so + hl, 0.0)]
     prof = [(0.0, 0.0)] + prof
     ang = np.linspace(0, 2 * math.pi, cols, endpoint=False)
     verts = []

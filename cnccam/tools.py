@@ -36,6 +36,8 @@ class Tool:
     shank: float = 0.0           # skaftdiameter ovanför skäret, mm
     flute_length: float = 0.0    # skärlängd (hur högt skäret går), mm
     stickout: float = 0.0        # utstick: längd under spännhylsan, mm
+    holder_d: float = 0.0        # chuckens/spännhylsmutterns diameter, mm (0 = ER11, 16 mm)
+    holder_length: float = 0.0   # chuckens längd (höjd) ovanför utsticket, mm (0 = 14 mm)
     material: str = "carbide"    # carbide (hårdmetall) / hss
     number: int = 0              # verktygsnummer (T-nummer), 0 = inget
     notes: str = ""
@@ -63,6 +65,14 @@ class Tool:
     def stickout_len(self) -> float:
         return self.stickout if self.stickout > 0 else round(self.flute_len() + 10, 1)
 
+    def holder_dia(self) -> float:
+        """Chuckens (spännhylsmutterns) diameter i mm."""
+        return self.holder_d if self.holder_d > 0 else max(16.0, self.shank_d() * 2.8)
+
+    def holder_len(self) -> float:
+        """Chuckens längd (höjd) i mm, från utsticket och uppåt."""
+        return self.holder_length if self.holder_length > 0 else 14.0
+
     @property
     def radius(self) -> float:
         return self.diameter / 2.0
@@ -84,8 +94,10 @@ class Tool:
 
 
 def holder_radius(tool: Tool) -> float:
-    """Spännhylsans (mutterns) radie i mm. En 3018 har ER11: mutter ca 16 mm.
-    Samma mått som simuleringen ritar."""
+    """Chuckens (spännhylsmutterns) radie i mm. En 3018 har ER11: mutter ca 16 mm.
+    Ställs in per verktyg (``holder_d``). Samma mått som simuleringen ritar."""
+    if hasattr(tool, "holder_dia"):
+        return tool.holder_dia() / 2
     return max(8.0, tool.shank_d() * 1.4)
 
 

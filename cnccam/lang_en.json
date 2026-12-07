@@ -1002,7 +1002,12 @@
 "Lägg till ett spännjärn av typen till vänster (mitt på materialets vänsterkant; dra det sedan dit du vill)": "Add a clamp of the type on the left (on the left edge of the stock; then drag it where you want it)",
 "Vrid det markerade spännjärnet 90° runt sin mitt": "Rotate the selected clamp 90° around its centre",
 "En kopia av det markerade, 10 mm åt höger": "A copy of the selected one, 10 mm to the right",
-"Spännjärn: välj en klamptyp och klicka där den sitter, dra sedan spännjärnen dit du vill. Rita eget, ändra listan eller klampbiblioteket finns också i menyn.": "Clamps: pick a clamp type and click where it sits, then drag the clamps where you want them. Draw your own, edit the list or the clamp library are also in the menu."
+"Spännjärn: välj en klamptyp och klicka där den sitter, dra sedan spännjärnen dit du vill. Rita eget, ändra listan eller klampbiblioteket finns också i menyn.": "Clamps: pick a clamp type and click where it sits, then drag the clamps where you want them. Draw your own, edit the list or the clamp library are also in the menu.",
+"Chuckens diameter": "Chuck diameter",
+"Chuckens längd": "Chuck length",
+"Diametern på chucken / spännhylsans mutter (ER11 ca 16 mm, ER16 ca 22 mm). Banorna håller chucken borta från spännjärnen och simuleringen varnar om den tar i materialet.": "Diameter of the chuck / collet nut (ER11 about 16 mm, ER16 about 22 mm). The toolpaths keep the chuck away from the clamps and the simulation warns if it touches the stock.",
+"Hur lång chucken är från utsticket och uppåt. Syns i simuleringen och ritningen av verktyget. Ovanför chucken räknar programmet också med chuckens diameter.": "How long the chuck is from the stickout upwards. Shown in the simulation and the tool drawing. Above the chuck the program also counts with the chuck's diameter.",
+"Chucken är smalare än skaftet – stämmer måtten?": "The chuck is narrower than the shank – are the sizes right?"
 },
 "templates": [
 [

@@ -58,6 +58,8 @@ class ToolLibraryDialog(QDialog):
         self.shank = dspin(3.175, 0.5, 25, 0.1, 3, " mm")
         self.flute = dspin(12, 0.1, 100, 0.5, 2, " mm")
         self.stickout = dspin(20, 1, 150, 1, 1, " mm")
+        self.holder_d = dspin(16, 3, 120, 0.5, 1, " mm")
+        self.holder_len = dspin(14, 1, 200, 1, 1, " mm")
         self.tmat = QComboBox()
         for k, v in TOOL_MATERIAL_NAMES.items():
             self.tmat.addItem(v, k)
@@ -81,6 +83,8 @@ class ToolLibraryDialog(QDialog):
         gf.addRow("Skaftdiameter", self.shank)
         gf.addRow("Skärlängd (höjd på skäret)", self.flute)
         gf.addRow("Utstick (under spännhylsan)", self.stickout)
+        gf.addRow("Chuckens diameter", self.holder_d)
+        gf.addRow("Chuckens längd", self.holder_len)
         gf.addRow("Antal skär", self.flutes)
         self.vbox = QGroupBox("V-fräs")
         vf = QFormLayout(self.vbox)
@@ -97,6 +101,12 @@ class ToolLibraryDialog(QDialog):
                               "gnider skaftet mot materialet.")
         self.stickout.setToolTip("Hur långt fräsen sticker ut under spännhylsan. Djupare än "
                                  "så kan du inte fräsa utan att hylsan tar i.")
+        self.holder_d.setToolTip("Diametern på chucken / spännhylsans mutter (ER11 ca 16 mm, "
+                                 "ER16 ca 22 mm). Banorna håller chucken borta från "
+                                 "spännjärnen och simuleringen varnar om den tar i materialet.")
+        self.holder_len.setToolTip("Hur lång chucken är från utsticket och uppåt. Syns i "
+                                   "simuleringen och ritningen av verktyget. Ovanför chucken "
+                                   "räknar programmet också med chuckens diameter.")
         right = QVBoxLayout()
         right.addLayout(form)
         right.addWidget(geo)
@@ -128,7 +138,7 @@ class ToolLibraryDialog(QDialog):
 
         for w in (self.diameter, self.rpm, self.feed, self.plunge, self.stepdown, self.stepover,
                   self.angle, self.tip, self.flutes, self.shank, self.flute, self.stickout,
-                  self.number):
+                  self.holder_d, self.holder_len, self.number):
             w.valueChanged.connect(self.store)
         self.name.editingFinished.connect(self.store)
         self.notes.editingFinished.connect(self.store)
@@ -171,6 +181,8 @@ class ToolLibraryDialog(QDialog):
         self.shank.setValue(t.shank_d())
         self.flute.setValue(t.flute_len())
         self.stickout.setValue(t.stickout_len())
+        self.holder_d.setValue(t.holder_dia())
+        self.holder_len.setValue(t.holder_len())
         self.tmat.setCurrentIndex(max(0, self.tmat.findData(t.material)))
         self.number.setValue(t.number)
         self.notes.setText(t.notes)
@@ -186,6 +198,8 @@ class ToolLibraryDialog(QDialog):
         msgs = []
         if t.stickout_len() < t.flute_len():
             msgs.append("Utsticket är kortare än skärlängden – en del av skäret sitter i hylsan.")
+        if t.holder_dia() < t.shank_d():
+            msgs.append("Chucken är smalare än skaftet – stämmer måtten?")
         if t.shank_d() < t.diameter * 0.5:
             msgs.append("Skaftet är mycket smalare än skäret – stämmer måtten?")
         if t.type == VBIT and t.flute_len() + 0.01 < t.cone_height():
@@ -212,6 +226,8 @@ class ToolLibraryDialog(QDialog):
         t.shank = self.shank.value()
         t.flute_length = self.flute.value()
         t.stickout = self.stickout.value()
+        t.holder_d = self.holder_d.value()
+        t.holder_length = self.holder_len.value()
         t.material = self.tmat.currentData()
         t.number = self.number.value()
         t.notes = self.notes.text()

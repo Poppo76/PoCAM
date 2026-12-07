@@ -121,6 +121,14 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.7 (chuckens mått):
+- **Chuckens diameter och längd** ställs in per verktyg i verktygsbiblioteket (under *Mått*).
+  Standard är ER11: 16 mm diameter och 14 mm lång. Har du ER16 eller en annan chuck: ange dess mått.
+- Banorna håller **chucken** (med den inställda diametern) borta från spännjärnen när den kommer
+  ner i spännjärnens höjd, och simuleringen varnar när chucken tar i ett spännjärn eller i
+  materialet. Ovanför chucken räknas också med chuckens diameter (på den säkra sidan).
+- Simuleringen och bilden av verktyget visar chucken med de inställda måtten.
+
 Nytt i 2.3.6 (ta tag i spännjärnen):
 - **Ta tag och flytta direkt**: musen blir en hand över ett spännjärn, och ett drag flyttar
   det, även medan du placerar spännjärn (tidigare lade klicket dit ett nytt ovanpå).
