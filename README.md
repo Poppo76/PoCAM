@@ -121,6 +121,13 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.6 (ta tag i spännjärnen):
+- **Ta tag och flytta direkt**: musen blir en hand över ett spännjärn, och ett drag flyttar
+  det, även medan du placerar spännjärn (tidigare lade klicket dit ett nytt ovanpå).
+- **Dra i kanter och hörn** för att ändra bredd och djup (0,1 mm steg, minst 1 mm). Pilarna
+  visar var du tar tag, och ett markerat spännjärn får vita handtag i hörnen och på kanterna.
+  Spännjärnet får då eget mått men behåller namnet.
+
 Nytt i 2.3.5 (klampbibliotek med flyttbara spännjärn):
 - **Klampbibliotek** (*Projekt › Klampbibliotek …*, eller i menyn under knappen **Spännjärn**):
   klamptyper med namn, **bredd (X), djup (Y) och höjd** över materialet, som verktygs- och

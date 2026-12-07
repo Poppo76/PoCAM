@@ -173,6 +173,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d.clamp_placed.connect(self.place_clamp_at)
         self.view2d.clamp_rotate.connect(self.rotate_clamp)
         self.view2d.clamp_delete.connect(self.delete_clamp)
+        self.view2d.clamp_resized.connect(self.resize_clamp)
         self.view2d.delete_pressed.connect(self.delete_selected_items)
         self.view2d.draw_cancelled.connect(lambda: self.set_draw_mode(None))
         self.view2d.can_drag = self.can_drag_selection
@@ -1224,6 +1225,27 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.statusBar().showMessage(
             f"Spännjärn {index + 1} flyttat till X {c['x']:g} Y {c['y']:g}. Tryck Generera "
             "för att räkna om banorna.", 8000)
+        return True
+
+    def resize_clamp(self, index: int, x: float, y: float, w: float, h: float) -> bool:
+        """Spännjärnet drogs i en kant eller ett hörn: nytt läge och ny storlek.
+        Stämmer måtten inte längre med klamptypen blir det eget mått (namnet behålls)."""
+        from ..clamps import CLAMP_TYPES, matches_type
+        if not 0 <= index < len(self.project.clamps) or w < 1 or h < 1:
+            return False
+        c = dict(self.project.clamps[index])
+        c.update(x=round(x, 3), y=round(y, 3), w=round(w, 3), h=round(h, 3))
+        t = CLAMP_TYPES.get(c.get("type") or "")
+        if t is not None and not matches_type(c, t):
+            c.pop("type", None)
+            c.setdefault("name", t.name)
+        self.project.clamps[index] = c
+        self.view2d.active_clamp = index
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(
+            f"Spännjärn {index + 1}: {c['w']:g} × {c['h']:g} mm. Tryck Generera för att "
+            "räkna om banorna.", 8000)
         return True
 
     def rotate_clamp(self, index: int) -> bool:

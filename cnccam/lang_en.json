@@ -1796,6 +1796,18 @@
 [
 "{0} (kopia)",
 "{0} (copy)"
+],
+[
+"{0}: {1} × {2} mm, {3} mm högt. Banorna håller {4} mm avstånd. Dra för att flytta, dra i en kant eller ett hörn för att ändra storleken. R vrider, Delete tar bort, dubbelklicka för mått.",
+"{0}: {1} × {2} mm, {3} mm high. The toolpaths keep {4} mm away. Drag to move, drag an edge or a corner to resize. R rotates, Delete removes, double-click for size."
+],
+[
+"Spännjärn {0}: {1} × {2} mm, X {3} Y {4}",
+"Clamp {0}: {1} × {2} mm, X {3} Y {4}"
+],
+[
+"Spännjärn {0}: {1} × {2} mm. Tryck Generera för att räkna om banorna.",
+"Clamp {0}: {1} × {2} mm. Press Generate to recalculate the toolpaths."
 ]
 ]
 }

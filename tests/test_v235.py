@@ -255,3 +255,100 @@ def test_english_catalog_has_the_new_texts():
         assert i18n.tr("Spännjärn 3 vridet 90°.") == "Clamp 3 rotated 90°."
     finally:
         i18n.load_catalog("sv")
+
+
+# ---------------------------------------------------------------------- 2.3.6
+
+def _hover(vp, p):
+    """Musen till p (första förflyttningen in i ett nytt fönster når inte fram)."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    QTest.mouseMove(vp, p + QPoint(1, 1))
+    QTest.mouseMove(vp, p)
+
+
+def _drag(vp, a, b):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, a)
+    QTest.mouseMove(vp, a + (b - a) / 2)
+    QTest.mouseMove(vp, b)
+    QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, b)
+
+
+def test_grab_a_placed_clamp_while_still_placing(win):
+    """Direkt efter placeringen (fortfarande i placeringsläget) tar ett drag på
+    spännjärnet tag i det och flyttar det, i stället för att lägga ett nytt."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    w = win
+    assert w.load_drawing_file(str(EX / "skylt.dxf"))
+    w.view2d.fit()
+    w.start_place_clamp("lang")
+    vp = w.view2d.viewport()
+    a = _scene_to_view(w, 30, 40)
+    QTest.mouseMove(vp, a)
+    QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, a)
+    assert len(w.project.clamps) == 1
+    before = dict(w.project.clamps[0])
+    QTest.mouseMove(vp, a + QPoint(1, 0))
+    assert vp.cursor().shape() == Qt.OpenHandCursor        # handen: här tar man tag
+    assert not w.view2d._place_item.isVisible()
+    _drag(vp, a, a + QPoint(50, 30))
+    assert len(w.project.clamps) == 1                       # inget nytt spännjärn
+    after = w.project.clamps[0]
+    assert after["x"] > before["x"] and after["y"] < before["y"]
+    assert (after["w"], after["h"], after["type"]) == (before["w"], before["h"], "lang")
+    assert w.view2d.draw_mode == "place_clamp"              # fortfarande placeringsläget
+    # Klick utanför: ett nytt spännjärn
+    QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, _scene_to_view(w, 80, 60))
+    assert len(w.project.clamps) == 2
+    w.set_draw_mode(None)
+
+
+def test_drag_edges_and_corners_to_resize(win):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    w = win
+    assert w.load_drawing_file(str(EX / "skylt.dxf"))
+    w.view2d.fit()
+    w._place_type = "k3018"
+    w.place_clamp_at(50, 40)                                # 30 × 12, x 35..65, y 34..46
+    w.view2d.set_active_clamp(-1)
+    vp = w.view2d.viewport()
+    c = dict(w.project.clamps[0])
+    # Högerkanten
+    a = _scene_to_view(w, c["x"] + c["w"], c["y"] + c["h"] / 2)
+    _hover(vp, a)
+    assert vp.cursor().shape() == Qt.SizeHorCursor
+    b = a + QPoint(40, 0)
+    _drag(vp, a, b)
+    n = w.project.clamps[0]
+    dx = (w.view2d.mapToScene(b) - w.view2d.mapToScene(a)).x()
+    assert n["x"] == c["x"] and n["w"] == pytest.approx(c["w"] + dx, abs=0.15)
+    assert (n["y"], n["h"]) == (c["y"], c["h"])
+    assert "type" not in n and n["name"] == cl.CLAMP_TYPES["k3018"].name   # eget mått
+    assert w.view2d.clamp_items[0].active and len(w.view2d.clamp_items[0]._handles) == 8
+    # Nedre vänstra hörnet: x och y flyttas, storleken växer
+    c = dict(n)
+    a = _scene_to_view(w, c["x"], c["y"])
+    _hover(vp, a)
+    assert vp.cursor().shape() in (Qt.SizeBDiagCursor, Qt.SizeFDiagCursor)
+    _drag(vp, a, a + QPoint(-20, 20))                        # åt vänster och nedåt
+    n = w.project.clamps[0]
+    assert n["x"] < c["x"] and n["y"] < c["y"]
+    assert n["x"] + n["w"] == pytest.approx(c["x"] + c["w"])
+    assert n["y"] + n["h"] == pytest.approx(c["y"] + c["h"])
+    # Mindre än 1 mm går inte
+    c = dict(n)
+    a = _scene_to_view(w, c["x"] + c["w"], c["y"] + c["h"] / 2)
+    _drag(vp, a, _scene_to_view(w, c["x"] - 50, c["y"] + c["h"] / 2))
+    assert w.project.clamps[0]["w"] == pytest.approx(1.0)
+    # Mitt i: flyttas (storleken är kvar)
+    c = dict(w.project.clamps[0])
+    w.resize_clamp(0, c["x"], c["y"], 30, 20)
+    c = dict(w.project.clamps[0])
+    a = _scene_to_view(w, c["x"] + 15, c["y"] + 10)
+    _drag(vp, a, a + QPoint(0, -30))
+    n = w.project.clamps[0]
+    assert (n["w"], n["h"], n["x"]) == (30, 20, c["x"]) and n["y"] > c["y"]
