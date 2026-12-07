@@ -605,7 +605,9 @@ class ModelDialog(QDialog):
         self.scale = dspin(pl.scale * 100, 1, 10000, 5, 1, " %")
         self.depth = dspin(pl.depth, 0, 200, 0.5, 2)
         self.depth.setSpecialValueText("Modellens egen höjd")
-        self.top = dspin(pl.top_offset, 0, 100, 0.1, 2)
+        self.top = dspin(pl.top_offset, 0, max(100.0, project.stock.thickness), 0.1, 2)
+        self.top.setToolTip("Hur långt under materialets ovansida modellens topp ligger. "
+                            "0 = modellen ligger överst i materialet.")
         self.rx = QComboBox()
         self.rz = QComboBox()
         for d in (0, 90, 180, 270):
@@ -634,6 +636,18 @@ class ModelDialog(QDialog):
         fit.setToolTip("Gör modellen mindre (lika mycket åt alla håll) så att den får plats "
                        "med 3 mm marginal")
         fit.clicked.connect(self.fit)
+        bottom = QPushButton("Lägg på botten")
+        bottom.setToolTip("Flytta ner modellen så att dess undersida ligger på materialets "
+                          "undersida (Avstånd från ovansidan = tjocklek − modellens höjd)")
+        bottom.clicked.connect(self.to_bottom)
+        top = QPushButton("Lägg överst")
+        top.setToolTip("Modellens topp i jämnhöjd med materialets ovansida (avstånd 0)")
+        top.clicked.connect(lambda: self.top.setValue(0))
+        if getattr(pl, "rotary", False):
+            # Runt om: modellen ligger alltid på stångens mittlinje
+            for b in (bottom, top):
+                b.setEnabled(False)
+                b.setToolTip("Gäller inte Runt om: där ligger modellen på stångens mitt.")
         f = QFormLayout()
         f.addRow("Filens enhet", self.unit)
         f.addRow("Storlek", self.scale)
@@ -641,12 +655,16 @@ class ModelDialog(QDialog):
         f.addRow("Tippa (runt X)", self.rx)
         f.addRow("Vrid (runt Z)", self.rz)
         f.addRow("Avstånd från ovansidan", self.top)
+        zrow = QHBoxLayout()
+        zrow.addWidget(top)
+        zrow.addWidget(bottom)
+        f.addRow("Höjdläge", zrow)
         brow = QHBoxLayout()
         brow.addWidget(one)
         brow.addWidget(fit)
         f.addRow(brow)
         f.addRow(self.info)
-        for w in (self.scale, self.depth):
+        for w in (self.scale, self.depth, self.top):
             w.valueChanged.connect(self.update_info)
         for w in (self.rx, self.rz, self.unit):
             w.currentIndexChanged.connect(self.update_info)
@@ -663,6 +681,10 @@ class ModelDialog(QDialog):
         from ..model3d import _rot
         x, y, z = self.size
         box = np.array([[sx, sy, sz] for sx in (0, x) for sy in (0, y) for sz in (0, z)], float)
+        o = getattr(self.p.model_placement, "orient", None)
+        if o is not None and len(o) == 9:
+            # Fri vridning ("den här ytan nedåt") görs först, som i model3d.orientation
+            box = box @ np.asarray(o, float).reshape(3, 3).T
         box = box @ _rot("x", self.rx.currentData()).T @ _rot("z", self.rz.currentData()).T
         d = box.max(axis=0) - box.min(axis=0)
         return d * self._unit_ratio()
@@ -675,11 +697,26 @@ class ModelDialog(QDialog):
         self.scale.setValue(100)
         self.depth.setValue(0)
 
+    def _model_height(self) -> float:
+        """Modellens höjd (Z) så som den blir med valen i dialogen."""
+        d = self._rotated_size() * self.scale.value() / 100
+        return self.depth.value() or float(d[2])
+
+    def to_bottom(self):
+        """Modellens undersida på materialets undersida."""
+        self.top.setValue(max(0.0, self.p.stock.thickness - self._model_height()))
+
     def update_info(self):
         d = self._rotated_size() * self.scale.value() / 100
         z = self.depth.value() or d[2]
         s = self.p.stock
         txt = f"Modellen blir {d[0]:.1f} × {d[1]:.1f} mm och {z:.1f} mm djup."
+        if not getattr(self.p.model_placement, "rotary", False):
+            under = s.thickness - self.top.value() - z
+            if abs(under) < 0.01:
+                txt += "\nModellen ligger på materialets botten."
+            elif under > 0:
+                txt += f"\n{under:.1f} mm material blir kvar under modellen."
         if abs(self.scale.value() - 100) < 1e-9 and not self.depth.value():
             txt += " ✓ 1:1"
         elif self.depth.value():
@@ -688,6 +725,8 @@ class ModelDialog(QDialog):
             txt += "\n⚠ Den är större än materialet."
         if z > s.thickness:
             txt += "\n⚠ Den är djupare än materialet är tjockt."
+        elif self.top.value() + z > s.thickness + 0.01:
+            txt += "\n⚠ Modellen går ner under materialets botten (minska avståndet)."
         self.info.setText(txt)
 
     def fit(self):

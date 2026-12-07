@@ -120,6 +120,13 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt efter 2.3 (modellen på materialets botten):
+
+- **Lägg på botten** i dialogen *3D-modell*: modellens undersida läggs på materialets undersida
+  (Avstånd från ovansidan = tjocklek − modellens höjd). **Lägg överst** ställer tillbaka till 0.
+  Dialogen visar hur mycket material som blir kvar under modellen och varnar om modellen
+  hamnar under botten. Fräsningen runt modellen går då ner till botten, så ha en offerskiva.
+
 Nytt i 2.3 (rena kanter, tajta hörn och spännjärn):
 - **Mjuk in- och utkörning (båge) på profiler.** Fräsen går ner en bit ut i spillmaterialet och
   glider in mot konturen i en kvartsbåge som möter väggen tangentiellt, och ut i en båge när
