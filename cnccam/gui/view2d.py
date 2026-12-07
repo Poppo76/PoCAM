@@ -3,7 +3,7 @@ dra en ruta för att markera många. Mittenknapp eller högerknapp panorerar,
 scrollhjulet zoomar."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal, QRectF, QPointF
+from PySide6.QtCore import Qt, Signal, QRectF, QPointF, QEvent
 from PySide6.QtGui import (QBrush, QColor, QPainter, QPainterPath, QPainterPathStroker,
                            QPen)
 from PySide6.QtWidgets import (QGraphicsPathItem, QGraphicsScene, QGraphicsView, QGraphicsItem,
@@ -29,20 +29,23 @@ COL_CLAMP_EDGE = QColor(230, 110, 20)
 
 
 class ClampItem(QGraphicsRectItem):
-    """Ett spännjärn sett ovanifrån. Dubbelklicka för att ändra eller ta bort."""
+    """Ett spännjärn sett ovanifrån. Dra det för att flytta det, dubbelklicka
+    för att ändra eller ta bort."""
 
     def __init__(self, index: int, c: dict, margin: float):
         super().__init__(QRectF(c["x"], c["y"], c["w"], c["h"]))
         self.index = index
-        pen = QPen(COL_CLAMP_EDGE, 1.6)
-        pen.setCosmetic(True)
-        self.setPen(pen)
+        self.active = False
+        self.update_pen()
         self.setBrush(QBrush(COL_CLAMP, Qt.BDiagPattern))
         self.setZValue(900)
+        self.setCursor(Qt.OpenHandCursor)
+        from ..clamps import clamp_name
         from ..i18n import tr
-        self.setToolTip(tr(f"Spännjärn {index + 1}: {c['w']:g} × {c['h']:g} mm, "
+        self.setToolTip(tr(f"{clamp_name(c, index)}: {c['w']:g} × {c['h']:g} mm, "
                            f"{c['z']:g} mm högt. Banorna håller {margin:g} mm avstånd. "
-                           "Dubbelklicka för att ändra eller ta bort."))
+                           "Dra för att flytta, R vrider, Delete tar bort, "
+                           "dubbelklicka för mått."))
         if margin > 0:
             r = QRectF(c["x"] - margin, c["y"] - margin, c["w"] + 2 * margin, c["h"] + 2 * margin)
             m = QGraphicsRectItem(r, self)
@@ -51,6 +54,16 @@ class ClampItem(QGraphicsRectItem):
             m.setPen(mp)
             m.setBrush(Qt.NoBrush)
             m.setAcceptedMouseButtons(Qt.NoButton)
+
+    def update_pen(self):
+        pen = QPen(QColor(COL_SELECTED) if self.active else COL_CLAMP_EDGE,
+                   2.6 if self.active else 1.6)
+        pen.setCosmetic(True)
+        self.setPen(pen)
+
+    def set_active(self, on: bool):
+        self.active = on
+        self.update_pen()
 
 
 class TabHandle(QGraphicsRectItem):
@@ -168,6 +181,10 @@ class DrawingView(QGraphicsView):
     selection_moved = Signal(float, float) # flytta de markerade objekten så här många mm
     figure_drawn = Signal(str, float, float, float, float)   # typ, x0, y0, x1, y1
     clamp_double_clicked = Signal(int)     # spännjärnets nummer (0, 1, …)
+    clamp_moved = Signal(int, float, float)    # spännjärnets nummer, dx, dy (mm)
+    clamp_placed = Signal(float, float, bool)  # mitt X, Y och vridet 90°
+    clamp_rotate = Signal(int)                 # vrid spännjärnet 90°
+    clamp_delete = Signal(int)                 # ta bort spännjärnet
     item_double_clicked = Signal(list)     # formerna under musen (för att ändra mått)
     delete_pressed = Signal()
     draw_cancelled = Signal()
@@ -193,8 +210,15 @@ class DrawingView(QGraphicsView):
         self._pan = None
         self.move_mode = False
         self._move_start = None
-        self.draw_mode = None          # "line", "rect", "circle", "clamp" eller None
+        self.draw_mode = None          # "line", "rect", "circle", "clamp", "place_clamp" eller None
         self.clamp_items: list[ClampItem] = []
+        self.active_clamp = -1         # senast klickade spännjärnet (för Delete och R)
+        self._clamp_drag = None        # (nummer, startpunkt, flyttat) när ett spännjärn dras
+        self._place = None             # (bredd, djup, namn) för spännjärnet som placeras
+        self._place_rot = False
+        self._place_item = None
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
         self._clamps: list[dict] = []
         self._clamp_margin = 3.0
         self._draw_start = None
@@ -261,6 +285,7 @@ class DrawingView(QGraphicsView):
             c = dict(c)
             c.setdefault("z", DEFAULT_HEIGHT)
             it = ClampItem(i, c, self._clamp_margin)
+            it.set_active(i == self.active_clamp)
             self.scene_.addItem(it)
             self.clamp_items.append(it)
 
@@ -275,6 +300,8 @@ class DrawingView(QGraphicsView):
         self.shape_items = []
         self.path_items = []
         self.clamp_items = []
+        self._clamp_drag = None
+        self._place_item = None
         self._draw_item = None
         self._draw_start = None
         self._sel_drag = None
@@ -435,8 +462,64 @@ class DrawingView(QGraphicsView):
         else:
             self.viewport().unsetCursor()
 
+    def set_place_clamp(self, w: float, h: float, name: str = ""):
+        """Placera spännjärn: en skugga med måtten följer musen, klick lägger dit
+        ett (flera klick: flera), R vrider 90°, Esc avslutar."""
+        self._place = (float(w), float(h), name)
+        self._place_rot = False
+        self.set_draw_mode("place_clamp")
+
+    def place_size(self) -> tuple[float, float]:
+        w, h, _ = self._place or (0.0, 0.0, "")
+        return (h, w) if self._place_rot else (w, h)
+
+    def rotate_place(self):
+        self._place_rot = not self._place_rot
+        if self._place_item is not None:
+            c = self._place_item.rect().center()
+            self._place_preview(c)
+
+    def _place_preview(self, p: QPointF):
+        w, h = self.place_size()
+        r = QRectF(p.x() - w / 2, p.y() - h / 2, w, h)
+        if self._place_item is None:
+            pen = QPen(COL_CLAMP_EDGE, 1.6, Qt.DashLine)
+            pen.setCosmetic(True)
+            self._place_item = self.scene_.addRect(r, pen, QBrush(COL_CLAMP, Qt.BDiagPattern))
+            self._place_item.setZValue(950)
+            self._place_item.setAcceptedMouseButtons(Qt.NoButton)
+            self._place_item.setAcceptHoverEvents(False)
+        else:
+            self._place_item.setRect(r)
+        win = self.window()
+        if hasattr(win, "statusBar"):
+            name = (self._place or (0, 0, ""))[2]
+            win.statusBar().showMessage(
+                f"{name or 'Spännjärn'} {w:g} × {h:g} mm, mitt X {p.x():.1f} Y {p.y():.1f}. "
+                "Klicka för att lägga dit det, R vrider 90°, Esc avslutar.")
+
+    def _clear_place(self):
+        if self._place_item is not None and self._place_item.scene() is self.scene_:
+            self.scene_.removeItem(self._place_item)
+        self._place_item = None
+
+    def set_active_clamp(self, index: int):
+        self.active_clamp = index
+        for it in self.clamp_items:
+            it.set_active(it.index == index)
+
+    def _clamp_at(self, pos) -> "ClampItem | None":
+        for it in self.items(pos):
+            if isinstance(it, ClampItem):
+                return it
+            if isinstance(it.parentItem(), ClampItem):
+                continue        # avståndsramen runt ett spännjärn: titta under den
+        return None
+
     def set_draw_mode(self, kind):
         self.draw_mode = kind
+        if kind != "place_clamp":
+            self._clear_place()
         if kind:
             self.set_move_mode(False)
             self.setDragMode(QGraphicsView.NoDrag)
@@ -509,9 +592,39 @@ class DrawingView(QGraphicsView):
     def _snap(v: float) -> float:
         return round(v * 10) / 10          # 0,1 mm
 
+    def _clamp_key(self, e) -> bool:
+        """R och Delete gäller spännjärnet (inte hela ritningen) när ett spännjärn
+        är markerat eller placeras."""
+        if e.modifiers() & ~Qt.KeypadModifier:
+            return False
+        if e.key() == Qt.Key_R:
+            return self.draw_mode == "place_clamp" or (
+                not self.draw_mode and 0 <= self.active_clamp < len(self.clamp_items))
+        if e.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            return not self.selected_ids() and 0 <= self.active_clamp < len(self.clamp_items)
+        return False
+
+    def event(self, e):
+        # Kortkommandot R (vrid ritningen) ska inte ta tangenten när ett
+        # spännjärn är markerat: då vrids spännjärnet
+        # Esc avslutar ritandet (kortkommandot Avmarkera tog annars tangenten)
+        if e.type() == QEvent.ShortcutOverride and (
+                self._clamp_key(e) or (e.key() == Qt.Key_Escape and self.draw_mode)):
+            e.accept()
+            return True
+        return super().event(e)
+
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape and self.draw_mode:
             self.draw_cancelled.emit()
+            return
+        if self._clamp_key(e):
+            if e.key() != Qt.Key_R:
+                self.clamp_delete.emit(self.active_clamp)
+            elif self.draw_mode == "place_clamp":
+                self.rotate_place()
+            else:
+                self.clamp_rotate.emit(self.active_clamp)
             return
         if e.key() in (Qt.Key_Delete, Qt.Key_Backspace) and self.selected_ids():
             self.delete_pressed.emit()
@@ -527,6 +640,10 @@ class DrawingView(QGraphicsView):
         super().keyPressEvent(e)
 
     def mousePressEvent(self, e):
+        if self.draw_mode == "place_clamp" and e.button() == Qt.LeftButton:
+            p = self._snap_pt(self.mapToScene(e.position().toPoint()))
+            self.clamp_placed.emit(p.x(), p.y(), self._place_rot)
+            return
         if self.draw_mode and e.button() == Qt.LeftButton:
             self._draw_start = self._snap_pt(self.mapToScene(e.position().toPoint()))
             return
@@ -536,6 +653,15 @@ class DrawingView(QGraphicsView):
             if isinstance(it, ShapeItem) and it.isSelected() and self.can_drag(self.selected_ids()):
                 self._sel_drag = (self.mapToScene(e.position().toPoint()), False)
                 return
+        if e.button() == Qt.LeftButton and not self.move_mode and not self.draw_mode:
+            # Dra ett spännjärn
+            ci = self._clamp_at(e.position().toPoint())
+            if ci is not None:
+                self.set_active_clamp(ci.index)
+                self.setFocus()
+                self._clamp_drag = (ci.index, self.mapToScene(e.position().toPoint()), False)
+                return
+            self.set_active_clamp(-1)
         if self.move_mode and e.button() == Qt.LeftButton:
             self._move_start = self.mapToScene(e.position().toPoint())
             self.viewport().setCursor(Qt.ClosedHandCursor)
@@ -547,6 +673,25 @@ class DrawingView(QGraphicsView):
         super().mousePressEvent(e)
 
     def mouseMoveEvent(self, e):
+        if self.draw_mode == "place_clamp":
+            self._place_preview(self._snap_pt(self.mapToScene(e.position().toPoint())))
+            return
+        if self._clamp_drag is not None:
+            i, start, _ = self._clamp_drag
+            d = self.mapToScene(e.position().toPoint()) - start
+            dx, dy = self._snap(d.x()), self._snap(d.y())
+            if i < len(self.clamp_items) and (dx or dy or self._clamp_drag[2]):
+                self._clamp_drag = (i, start, True)
+                self.viewport().setCursor(Qt.ClosedHandCursor)
+                it = self.clamp_items[i]
+                it.setPos(dx, dy)
+                win = self.window()
+                if hasattr(win, "statusBar"):
+                    r = it.rect()
+                    win.statusBar().showMessage(
+                        f"Spännjärn {i + 1}: X {r.x() + dx:.1f} Y {r.y() + dy:.1f} "
+                        f"(flyttat X {dx:+.1f}, Y {dy:+.1f} mm)")
+            return
         if self.draw_mode and self._draw_start is not None:
             self._draw_preview(self._draw_start, self._snap_pt(self.mapToScene(e.position().toPoint())))
             return
@@ -583,6 +728,17 @@ class DrawingView(QGraphicsView):
             b = self._snap_pt(self.mapToScene(e.position().toPoint()))
             self._clear_draw()
             self.figure_drawn.emit(self.draw_mode, a.x(), a.y(), b.x(), b.y())
+            return
+        if self._clamp_drag is not None:
+            i, start, moved = self._clamp_drag
+            self._clamp_drag = None
+            self.viewport().unsetCursor()
+            d = self.mapToScene(e.position().toPoint()) - start
+            if i < len(self.clamp_items):
+                self.clamp_items[i].setPos(0, 0)
+            dx, dy = self._snap(d.x()), self._snap(d.y())
+            if moved and (dx or dy):
+                self.clamp_moved.emit(i, dx, dy)
             return
         if self._sel_drag is not None:
             start, moved = self._sel_drag

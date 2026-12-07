@@ -337,3 +337,50 @@ class MachineLibraryDialog(LibraryDialog):
 
     def persist(self):
         lib.save_machines(self.items)
+
+
+class ClampLibraryDialog(LibraryDialog):
+    """Klampbiblioteket: typer av spännjärn med bredd, djup och höjd."""
+    title = "Klampbibliotek"
+    builtin_note = ("Inbyggd klamptyp: den kan ändras men inte tas bort. Återställ ger "
+                    "tillbaka programmets mått. Vill du ha båda: tryck Klona. Spännjärn "
+                    "av typen i projektet får de nya måtten när du trycker OK.")
+
+    def __init__(self, current: str | None = None, parent=None):
+        from ..clamps import BUILTIN_CLAMP_TYPES, CLAMP_TYPES
+        super().__init__(CLAMP_TYPES, BUILTIN_CLAMP_TYPES, current, parent)
+        self.resize(720, 420)
+
+    def fields(self):
+        return [
+            ("name", "Namn", QLineEdit(), 1, None),
+            ("description", "Beskrivning", QLineEdit(), 1, None),
+            ("w", "Bredd (X)", dspin(30, 1, 500, 1, 1, " mm"), 1,
+             "Hur brett spännjärnet är i X-led sett ovanifrån (R vrider det 90° när "
+             "du placerar det)"),
+            ("h", "Djup (Y)", dspin(12, 1, 500, 1, 1, " mm"), 1,
+             "Hur djupt spännjärnet är i Y-led sett ovanifrån"),
+            ("z", "Höjd över materialet", dspin(12, 0, 200, 0.5, 1, " mm"), 1,
+             "Hur högt spännjärnet (med skruv och mutter) står över materialets ovansida"),
+        ]
+
+    def key_of(self, item):
+        return item.key
+
+    def make_new(self):
+        from ..clamps import ClampType, new_type_key
+        name = "Ny klamptyp"
+        base = self.items.get(self.current_key())
+        t = ClampType(new_type_key(name, self.items), name)
+        if base is not None:
+            t.w, t.h, t.z = base.w, base.h, base.z
+        return t
+
+    def clone(self, item):
+        from ..clamps import new_type_key
+        name = f"{item.name} (kopia)"
+        return replace(item, key=new_type_key(name, self.items), name=name)
+
+    def persist(self):
+        from ..clamps import save_clamp_types
+        save_clamp_types(self.items)

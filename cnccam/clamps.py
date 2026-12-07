@@ -415,3 +415,175 @@ def check(tp, project) -> None:
                                "eller ändra bearbetningen.")
         else:
             tp.warnings.append(f"Banan går närmare spännjärn {k} än {m_xy:g} mm.")
+
+
+# ------------------------------------------------------------------ klamptyper (2.3.5)
+#
+# Ett bibliotek med klamptyper (som verktygsbiblioteket): en typ har namn,
+# bredd (X), djup (Y) och höjd över materialet. Man väljer en typ och placerar
+# den i ritningen; spännjärnet får typens mått och typens nyckel ("type") och
+# namn ("name"). Ändras typen i biblioteket följer spännjärnen av den typen med.
+# Biblioteket sparas i ~/.cnccam/clamps.json (inbyggda typer finns alltid kvar;
+# ändrar man en inbyggd sparas ändringen som en egen version med samma nyckel).
+
+from dataclasses import asdict, dataclass, fields as _fields   # noqa: E402
+import json as _json                                             # noqa: E402
+from pathlib import Path as _Path                                # noqa: E402
+
+
+@dataclass
+class ClampType:
+    key: str
+    name: str
+    w: float = 30.0          # bredd (X), mm
+    h: float = 12.0          # djup (Y), mm
+    z: float = DEFAULT_HEIGHT  # höjd över materialets ovansida, mm
+    description: str = ""
+
+
+BUILTIN_CLAMP_TYPES: dict[str, ClampType] = {t.key: t for t in (
+    ClampType("k3018", "3018-klammer", 30.0, 12.0, 12.0,
+              "Aluminiumklammern som följer med de flesta 3018-maskiner"),
+    ClampType("lang", "Långt spännjärn", 50.0, 15.0, 15.0,
+              "Spännjärn med skruv och mutter, t.ex. från en spännjärnssats"),
+    ClampType("lag", "Låg klammer / skruvhuvud", 15.0, 15.0, 6.0,
+              "Skruv med bricka eller en låg tvinge-klammer"),
+    ClampType("kaft", "Skruvstyckets käft", 80.0, 12.0, 10.0,
+              "Käften på ett litet maskinskruvstycke (höjd över materialet)"),
+)}
+
+CLAMP_TYPES: dict[str, ClampType] = dict(BUILTIN_CLAMP_TYPES)
+
+
+def clamp_types_path() -> _Path:
+    return _Path.home() / ".cnccam" / "clamps.json"
+
+
+def _type_from_dict(d: dict) -> ClampType:
+    known = {f.name for f in _fields(ClampType)}
+    t = ClampType(**{k: v for k, v in d.items() if k in known})
+    t.w, t.h, t.z = float(t.w), float(t.h), float(t.z)
+    return t
+
+
+def load_clamp_types(path: _Path | None = None) -> dict[str, ClampType]:
+    """Läs användarens klamptyper och lägg dem i CLAMP_TYPES (på plats)."""
+    path = path or clamp_types_path()
+    user: dict[str, ClampType] = {}
+    order: list[str] = []
+    if path.exists():
+        try:
+            data = _json.loads(path.read_text(encoding="utf-8"))
+            for d in data.get("types", []):
+                t = _type_from_dict(d)
+                if t.w > 0 and t.h > 0:
+                    user[t.key] = t
+            order = [k for k in data.get("order", []) if isinstance(k, str)]
+        except (OSError, ValueError, TypeError):
+            user, order = {}, []
+    items = dict(BUILTIN_CLAMP_TYPES)
+    items.update(user)
+    CLAMP_TYPES.clear()
+    CLAMP_TYPES.update(_ordered(items, order))
+    return CLAMP_TYPES
+
+
+def _ordered(items: dict, order: list[str]) -> dict:
+    return dict(sorted(items.items(), key=lambda kv: order.index(kv[0])
+                       if kv[0] in order else len(order)))
+
+
+def save_clamp_types(types: dict[str, ClampType], path: _Path | None = None) -> None:
+    """Spara egna och ändrade inbyggda typer (och ordningen). Uppdaterar CLAMP_TYPES.
+    En inbyggd typ som tagits bort kommer tillbaka (den kan bara återställas)."""
+    path = path or clamp_types_path()
+    keep = [asdict(t) for k, t in types.items()
+            if k not in BUILTIN_CLAMP_TYPES or BUILTIN_CLAMP_TYPES[k] != t]
+    order = list(types)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_json.dumps({"types": keep, "order": order}, indent=2, ensure_ascii=False),
+                    encoding="utf-8")
+    items = dict(BUILTIN_CLAMP_TYPES)
+    items.update({d["key"]: _type_from_dict(d) for d in keep})
+    CLAMP_TYPES.clear()
+    CLAMP_TYPES.update(_ordered(items, order))
+
+
+def new_type_key(name: str, taken) -> str:
+    from .library import new_key
+    return new_key(name, taken)
+
+
+def type_label(t: ClampType) -> str:
+    return f"{t.name}  ({t.w:g} × {t.h:g} × {t.z:g} mm)"
+
+
+def place_clamp(t: ClampType, cx: float, cy: float, rotated: bool = False) -> dict:
+    """Ett spännjärn av typen ``t`` med mitten i (cx, cy). ``rotated``: vridet 90°
+    (bredd och djup byter plats)."""
+    w, h = (t.h, t.w) if rotated else (t.w, t.h)
+    return {"x": round(cx - w / 2, 3), "y": round(cy - h / 2, 3), "w": float(w),
+            "h": float(h), "z": float(t.z), "type": t.key, "name": t.name}
+
+
+def rotate_clamp(c: dict) -> dict:
+    """Vrid spännjärnet 90° runt sin mitt (bredd och djup byter plats)."""
+    c = dict(c)
+    cx, cy = c["x"] + c["w"] / 2, c["y"] + c["h"] / 2
+    c["w"], c["h"] = c["h"], c["w"]
+    c["x"], c["y"] = round(cx - c["w"] / 2, 3), round(cy - c["h"] / 2, 3)
+    return c
+
+
+def move_clamp(c: dict, dx: float, dy: float) -> dict:
+    c = dict(c)
+    c["x"] = round(float(c["x"]) + dx, 3)
+    c["y"] = round(float(c["y"]) + dy, 3)
+    return c
+
+
+def matches_type(c: dict, t: ClampType | None) -> bool:
+    """Har spännjärnet typens mått (rakt eller vridet 90°)?"""
+    if t is None:
+        return False
+    close = lambda a, b: abs(float(a) - float(b)) < 1e-6   # noqa: E731
+    same = close(c["w"], t.w) and close(c["h"], t.h)
+    turned = close(c["w"], t.h) and close(c["h"], t.w)
+    return (same or turned) and close(c.get("z", DEFAULT_HEIGHT), t.z)
+
+
+def is_rotated(c: dict, t: ClampType) -> bool:
+    """Står spännjärnet vridet 90° jämfört med typen?"""
+    return abs(t.w - t.h) > 1e-6 and abs(float(c["w"]) - t.h) < 1e-6 \
+        and abs(float(c["h"]) - t.w) < 1e-6
+
+
+def apply_type_changes(clamps: list[dict], old: dict[str, ClampType],
+                       new: dict[str, ClampType]) -> int:
+    """När typer ändrats i biblioteket: spännjärnen av en ändrad typ får de nya
+    måtten (med samma mitt och samma vridning). Spännjärn vars mått ändrats för
+    hand (inte längre typens) lämnas som de är. Ger antalet som ändrades."""
+    n = 0
+    for i, c in enumerate(clamps):
+        k = c.get("type")
+        if not k or k not in old:
+            continue
+        o, t = old[k], new.get(k)
+        if t is None or not matches_type(c, o):
+            if t is None and matches_type(c, o):
+                c.pop("type", None)        # typen togs bort: spännjärnet blir eget
+            continue
+        if t == o:
+            continue
+        rot = is_rotated(c, o)
+        cx, cy = c["x"] + c["w"] / 2, c["y"] + c["h"] / 2
+        clamps[i] = place_clamp(t, cx, cy, rot)
+        n += 1
+    return n
+
+
+def clamp_name(c: dict, index: int) -> str:
+    """Namn att visa: ``Spännjärn 2 (3018-klammer)``."""
+    t = CLAMP_TYPES.get(c.get("type") or "")
+    name = c.get("name") or (t.name if t else "")
+    return f"Spännjärn {index + 1}" + (f" ({name})" if name else "")

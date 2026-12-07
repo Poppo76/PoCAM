@@ -101,6 +101,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.library = ToolLibrary()
         from ..library import load_materials
         load_materials()                          # egna material (~/.cnccam/materials.json)
+        from ..clamps import load_clamp_types
+        load_clamp_types()                        # egna klamptyper (~/.cnccam/clamps.json)
+        self._place_type = ""                     # klamptypen som placeras
         self.project = Project()
         self._machine_defaults(self.project)
         self.project_path: Path | None = None
@@ -166,6 +169,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d.figure_drawn.connect(self.add_figure)
         self.view2d.item_double_clicked.connect(self.edit_item_at)
         self.view2d.clamp_double_clicked.connect(self.edit_clamps)
+        self.view2d.clamp_moved.connect(self.move_clamp)
+        self.view2d.clamp_placed.connect(self.place_clamp_at)
+        self.view2d.clamp_rotate.connect(self.rotate_clamp)
+        self.view2d.clamp_delete.connect(self.delete_clamp)
         self.view2d.delete_pressed.connect(self.delete_selected_items)
         self.view2d.draw_cancelled.connect(lambda: self.set_draw_mode(None))
         self.view2d.can_drag = self.can_drag_selection
@@ -317,8 +324,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         for k in ("material", "machine", "model", "tools", "flip", "rotate", "probe"):
             m.addAction(A[k])
         m.addSeparator()
+        pm = m.addMenu(icon("draw_clamp"), "Placera spännjärn")
+        pm.aboutToShow.connect(lambda pm=pm: self._fill_clamp_menu(pm, full=False))
         add(m, "Rita spännjärn", lambda: self.set_draw_mode("clamp"), None, "draw_clamp")
         self.act_clamps = add(m, "Spännjärn …", lambda: self.edit_clamps(), None, "draw_clamp")
+        add(m, "Klampbibliotek …", self.edit_clamp_library, None, "draw_clamp")
 
         m = mb.addMenu("Bearbetning")
         op_acts = []
@@ -1125,12 +1135,25 @@ class MainWindow(StlClickMixin, QMainWindow):
     def set_draw_mode(self, kind: str | None):
         """Rita linje, rektangel eller cirkel genom att dra i ritningen."""
         for k, b in getattr(self, "draw_buttons", {}).items():
-            b.setChecked(k == kind)
+            b.setChecked(k == kind or (k == "clamp" and kind == "place_clamp"))
         if kind and self.view2d.move_mode:
             self._toggle_move()
-        self.view2d.set_draw_mode(kind)
+        if kind == "place_clamp":
+            from ..clamps import CLAMP_TYPES
+            t = CLAMP_TYPES.get(self._place_type)
+            if t is None:
+                return self.set_draw_mode(None)
+            self.view2d.set_place_clamp(t.w, t.h, t.name)
+        else:
+            self.view2d.set_draw_mode(kind)
         if kind:
             self.tabs.setCurrentWidget(self.view2d)
+            if kind == "place_clamp":
+                self.statusBar().showMessage(
+                    f"{t.name} ({t.w:g} × {t.h:g} × {t.z:g} mm): klicka där spännjärnet "
+                    "sitter. Du kan lägga flera. R vrider 90°, Esc avslutar. Dra ett "
+                    "spännjärn för att flytta det.", 10000)
+                return
             if kind == "clamp":
                 self.statusBar().showMessage(
                     "Spännjärn: dra med musen från hörn till hörn där spännjärnet sitter. "
@@ -1162,6 +1185,104 @@ class MainWindow(StlClickMixin, QMainWindow):
             f"Spännjärn {n}: {c['w']:g} × {c['h']:g} mm, {c['z']:g} mm högt. Dubbelklicka "
             "på det för att ändra höjden. Tryck Generera för att räkna om banorna.", 10000)
         return n - 1
+
+    def start_place_clamp(self, key: str) -> bool:
+        """Välj en klamptyp ur biblioteket och placera den genom att klicka i ritningen."""
+        from ..clamps import CLAMP_TYPES
+        if key not in CLAMP_TYPES:
+            return False
+        self._place_type = key
+        self.settings.setValue("last_clamp_type", key)
+        self.set_draw_mode("place_clamp")
+        return True
+
+    def place_clamp_at(self, cx: float, cy: float, rotated: bool = False) -> int | None:
+        """Lägg ett spännjärn av vald typ med mitten i (cx, cy). Ger dess nummer."""
+        from ..clamps import CLAMP_TYPES, place_clamp
+        t = CLAMP_TYPES.get(self._place_type)
+        if t is None:
+            return None
+        c = place_clamp(t, cx, cy, rotated)
+        self.project.clamps.append(c)
+        n = len(self.project.clamps)
+        self.view2d.active_clamp = n - 1
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(
+            f"Spännjärn {n} ({t.name}) placerat. Klicka för fler, Esc avslutar. Dra det för "
+            "att flytta det. Tryck Generera för att räkna om banorna.", 10000)
+        return n - 1
+
+    def move_clamp(self, index: int, dx: float, dy: float) -> bool:
+        from ..clamps import move_clamp
+        if not 0 <= index < len(self.project.clamps) or not (dx or dy):
+            return False
+        c = self.project.clamps[index] = move_clamp(self.project.clamps[index], dx, dy)
+        self.view2d.active_clamp = index
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(
+            f"Spännjärn {index + 1} flyttat till X {c['x']:g} Y {c['y']:g}. Tryck Generera "
+            "för att räkna om banorna.", 8000)
+        return True
+
+    def rotate_clamp(self, index: int) -> bool:
+        from ..clamps import rotate_clamp
+        if not 0 <= index < len(self.project.clamps):
+            return False
+        self.project.clamps[index] = rotate_clamp(self.project.clamps[index])
+        self.view2d.active_clamp = index
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(f"Spännjärn {index + 1} vridet 90°.", 5000)
+        return True
+
+    def delete_clamp(self, index: int) -> bool:
+        if not 0 <= index < len(self.project.clamps):
+            return False
+        del self.project.clamps[index]
+        self.view2d.active_clamp = -1
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(f"Tog bort spännjärn {index + 1}.", 5000)
+        return True
+
+    def edit_clamp_library(self, current: str | None = None) -> bool:
+        """Klampbiblioteket: typer med namn, bredd, djup och höjd. Spännjärn av
+        en ändrad typ får de nya måtten."""
+        from .. import clamps
+        from .librarydialogs import ClampLibraryDialog
+        old = copy.deepcopy(clamps.CLAMP_TYPES)
+        dlg = ClampLibraryDialog(current, self)
+        if not dlg.exec():
+            return False
+        n = clamps.apply_type_changes(self.project.clamps, old, clamps.CLAMP_TYPES)
+        if n:
+            self._sync_clamps()
+            self._mark_dirty()
+            self.statusBar().showMessage(f"{n} spännjärn fick klamptypens nya mått.", 8000)
+        return True
+
+    def _fill_clamp_menu(self, menu: QMenu, full: bool = True):
+        """Menyn under knappen Spännjärn: klamptyperna att placera och resten."""
+        from ..clamps import CLAMP_TYPES, type_label
+        menu.clear()
+        if full:
+            menu.addSection(tr("Placera (klicka i ritningen)"))
+        for k, t in CLAMP_TYPES.items():
+            a = menu.addAction(icon("draw_clamp"), type_label(t))
+            a.setToolTip(t.description)
+            a.triggered.connect(lambda _=False, k=k: self.start_place_clamp(k))
+        if not full:
+            return
+        menu.addSeparator()
+        menu.addAction(tr("Rita eget (dra från hörn till hörn)"),
+                       lambda: self.set_draw_mode("clamp"))
+        menu.addAction(tr("Spännjärnlista …"), lambda: self.edit_clamps())
+        menu.addAction(tr("Klampbibliotek …"), lambda: self.edit_clamp_library())
+        if self.view2d.draw_mode in ("clamp", "place_clamp"):
+            menu.addSeparator()
+            menu.addAction(tr("Sluta placera (Esc)"), lambda: self.set_draw_mode(None))
 
     def edit_clamps(self, select: int = -1) -> bool:
         """Lista med spännjärnen: mått, höjd och avstånd. Tar bort med knapparna."""
@@ -1310,7 +1431,18 @@ class MainWindow(StlClickMixin, QMainWindow):
             b.setToolTip(tip + (". Dubbelklicka på ett spännjärn för höjd och mått."
                                 if k == "clamp" else
                                 ". Dubbelklicka på en figur för exakta mått, Delete tar bort."))
-            b.clicked.connect(lambda on, kk=k: self.set_draw_mode(kk if on else None))
+            if k == "clamp":
+                # Spännjärn: en meny med klamptyperna (placera), rita eget, listan
+                # och biblioteket
+                b.setToolTip("Spännjärn: välj en klamptyp och klicka där den sitter, dra "
+                             "sedan spännjärnen dit du vill. Rita eget, ändra listan eller "
+                             "klampbiblioteket finns också i menyn.")
+                cm = QMenu(b)
+                cm.aboutToShow.connect(lambda cm=cm: self._fill_clamp_menu(cm))
+                b.setMenu(cm)
+                b.setPopupMode(QToolButton.InstantPopup)
+            else:
+                b.clicked.connect(lambda on, kk=k: self.set_draw_mode(kk if on else None))
             lay.addWidget(b)
             self.draw_buttons[k] = b
         lbl = QLabel("Vrid")

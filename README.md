@@ -121,6 +121,26 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.5 (klampbibliotek med flyttbara spännjärn):
+- **Klampbibliotek** (*Projekt › Klampbibliotek …*, eller i menyn under knappen **Spännjärn**):
+  klamptyper med namn, **bredd (X), djup (Y) och höjd** över materialet, som verktygs- och
+  materialbiblioteket. Fyra inbyggda typer (3018-klammer, långt spännjärn, låg klammer /
+  skruvhuvud, skruvstyckets käft) som kan ändras, och egna typer med *Ny* eller *Klona*.
+  Sparas i `~/.cnccam/clamps.json`.
+- **Välj en typ och klicka där den sitter.** Knappen **Spännjärn** i ritningen har en meny med
+  typerna. En skugga med typens mått följer musen, klick lägger dit ett spännjärn (flera klick
+  ger flera), **R** vrider 90°, **Esc** avslutar. *Rita eget* (dra från hörn till hörn) finns kvar.
+- **Dra spännjärnen dit du vill** med vänster musknapp (0,1 mm steg). Ett klickat spännjärn
+  blir markerat: **R** vrider det 90° runt mitten och **Delete** tar bort det.
+- **Spännjärnlistan** (dubbelklicka på ett spännjärn eller *Projekt › Spännjärn …*) har en
+  kolumn **Klamptyp**: byter du typ får spännjärnet typens mått med samma mitt. Ändrar du ett
+  mått för hand blir det *Eget mått*. Knapparna *Lägg till* (av vald typ), *Vrid 90°* och
+  *Duplicera* är nya.
+- Ändrar du en typ i biblioteket får spännjärnen av den typen i projektet de nya måtten (samma
+  mitt, samma vridning). Typ och namn sparas med spännjärnen i projektfilen, så projektet
+  fungerar även på en dator utan typen.
+- Esc avbryter nu ritandet av linje/rektangel/cirkel även när något är markerat.
+
 Nytt i 2.3.4 (verktygshuvudet undviker spännjärnen):
 - **Alla banor går runt spännjärnen**, inte bara fickorna: profiler, borrning, V-carve, fasning,
   3D grov och 3D fin. Där en bana skulle gå in i ett spännjärn (eller närmare än avståndet i
@@ -826,7 +846,7 @@ venv/bin/python -m pytest
 | `cnccam/materials.py` | Material och skärdata |
 | `cnccam/strategies.py` | V-carve, fasning, spiralborrning, ramp, restmaterial |
 | `cnccam/edges.py` | Mjuk in- och utkörning (båge) och hörnfrigång (dogbone/T-bone) |
-| `cnccam/clamps.py`, `cnccam/gui/clampdialog.py` | Spännjärn: avstånd, lyft över dem och krockvarning |
+| `cnccam/clamps.py`, `cnccam/gui/clampdialog.py` | Spännjärn: klamptyper (klampbibliotek), avstånd, lyft över dem och krockvarning |
 | `cnccam/text.py` | Text till former (Qt-typsnitt) |
 | `cnccam/gui/wizard.py` | Guiden |
 
