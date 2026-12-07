@@ -120,7 +120,7 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
-Nytt efter 2.3 (modellen på materialets botten):
+Nytt i 2.3.1 (modellen på materialets botten):
 
 - **Lägg på botten** i dialogen *3D-modell*: modellens undersida läggs på materialets undersida
   (Avstånd från ovansidan = tjocklek − modellens höjd). **Lägg överst** ställer tillbaka till 0.

@@ -1,4 +1,4 @@
-"""POcam 2.4: lägg 3D-modellen på materialets botten."""
+"""POcam 2.3.1: lägg 3D-modellen på materialets botten."""
 from pathlib import Path
 
 import pytest
