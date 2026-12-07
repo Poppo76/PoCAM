@@ -76,7 +76,7 @@ class OperationPanel(QWidget):
         # --- lista
         self.list = QListWidget()
         self.list.setObjectName("oplist")
-        self.list.setIconSize(QSize(22, 22))
+        self.list.setIconSize(QSize(18, 18))
         self.list.setMinimumHeight(110)
         self.list.currentRowChanged.connect(self._row_changed)
         self.list.itemChanged.connect(self._item_checked)
@@ -84,7 +84,7 @@ class OperationPanel(QWidget):
         grid2d = QGridLayout()
         grid3d = QGridLayout()
         for g in (grid2d, grid3d):
-            g.setSpacing(6)
+            g.setSpacing(4)
         self.btn_add = {}
         labels = {PROFILE: "Profil", POCKET: "Ficka", DRILL: "Borra",
                   VCARVE: "V-carve", CHAMFER: "Fasa", ISOLATE: "Isolering", CLEAR_COPPER: "Rensa koppar",
@@ -105,10 +105,10 @@ class OperationPanel(QWidget):
             b = QToolButton()
             b.setText(text)
             b.setIcon(icon(ic))
-            b.setIconSize(QSize(24, 24))
-            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setIconSize(QSize(18, 18))
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setProperty("tile", True)
-            b.setMinimumSize(64, 50)
+            b.setMinimumSize(60, 30)
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             b.setToolTip(f"<b>{text}</b><br>{tip}")
             b.setCursor(Qt.PointingHandCursor)
@@ -146,7 +146,7 @@ class OperationPanel(QWidget):
         self.btn_del.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         for b in (self.btn_up, self.btn_down, self.btn_del):
             b.setProperty("small", True)
-            b.setIconSize(QSize(18, 18))
+            b.setIconSize(QSize(16, 16))
         self.btn_up.setToolTip("Flytta upp (fräses tidigare)")
         self.btn_down.setToolTip("Flytta ner (fräses senare)")
         self.btn_up.clicked.connect(lambda: self._move(-1))

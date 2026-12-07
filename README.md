@@ -121,6 +121,18 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.8 (slimmare och modernare utseende):
+- **Ett gemensamt, tätare tema** för ljust och mörkt läge: tunnare ramar, mindre ikoner (20 px i
+  verktygsfältet, 16 px i ritverktygen och flikarna), jämna marginaler och samma stil på knappar,
+  listor, menyer, rullningslister och statusraden i båda teman. Stilen gäller nu i hela programmet,
+  även i dialoger och filval.
+- **Lägg till-knapparna** i vänsterpanelen är låga, med ikonen bredvid texten, så att mer av
+  inställningarna syns utan att rulla.
+- **Ritverktygen** i ritningen anpassar sig till bredden: först döljs texten på vyknapparna, sedan
+  på alla (texten finns kvar som verktygstips), så att inget hamnar utanför kanten.
+- **Verktygsfältet** fyller hela bredden igen när fönstret är brett (Språk och Hjälp längst till höger).
+- **Guiden** har samma stil: lägre kort, mindre rubriker och tunnare ramar, och följer temat.
+
 Nytt i 2.3.7 (chuckens mått):
 - **Chuckens diameter och längd** ställs in per verktyg i verktygsbiblioteket (under *Mått*).
   Standard är ER11: 16 mm diameter och 14 mm lång. Har du ER16 eller en annan chuck: ange dess mått.
