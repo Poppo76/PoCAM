@@ -242,6 +242,62 @@ class ToolLibraryDialog(QDialog):
                 self.refresh(max(0, row - 1))
 
 
+class OriginPicker(QWidget):
+    """Välj nollpunkt X/Y genom att klicka på en av nio punkter på materialet
+    (fyra hörn, mitt på de fyra kanterna och mitten). Övre raden = bakre kanten,
+    som i 2D-vyn."""
+
+    LAYOUT = (("tl", "t", "tr"), ("l", "c", "r"), ("bl", "b", "br"))
+
+    def __init__(self, value: str = "bl", parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QButtonGroup, QGridLayout, QToolButton
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        box = QWidget()
+        box.setObjectName("originBox")
+        # Materialet som en ljus träfärgad platta; vald punkt röd som nollpunkten i 2D-vyn
+        box.setStyleSheet(
+            "#originBox { background: #d9b98a; border: 2px solid #8a6a3a; border-radius: 3px; }"
+            "QToolButton { background: #f4ead9; border: 1px solid #8a6a3a; border-radius: 11px; }"
+            "QToolButton:hover { background: #ffffff; border: 2px solid #e53935; }"
+            "QToolButton:checked { background: #e53935; border: 2px solid #ffffff; }")
+        grid = QGridLayout(box)
+        grid.setContentsMargins(2, 2, 2, 2)
+        grid.setSpacing(14)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons = {}
+        for r, row in enumerate(self.LAYOUT):
+            for c, key in enumerate(row):
+                b = QToolButton()
+                b.setCheckable(True)
+                b.setFixedSize(22, 22)
+                b.setToolTip(ORIGIN_XY_NAMES[key])
+                self.group.addButton(b)
+                self.buttons[key] = b
+                grid.addWidget(b, r, c)
+                b.toggled.connect(lambda on, k=key: self._toggled(k, on))
+        outer.addWidget(box)
+        self.label = QLabel()
+        self.label.setWordWrap(True)
+        outer.addWidget(self.label, 1)
+        self.setValue(value)
+
+    def _toggled(self, key, on):
+        if on:
+            self.label.setText(ORIGIN_XY_NAMES[key])
+
+    def setValue(self, key: str):
+        self.buttons.get(key, self.buttons["bl"]).setChecked(True)
+
+    def currentData(self) -> str:
+        for k, b in self.buttons.items():
+            if b.isChecked():
+                return k
+        return "bl"
+
+
 class StockDialog(QDialog):
     """Materialets storlek, ritningens placering och maskininställningar."""
 
@@ -281,15 +337,18 @@ class StockDialog(QDialog):
             if drawing_bounds is None:
                 b.setToolTip("Öppna en ritning först")
 
-        self.oxy = QComboBox()
-        for k, v in ORIGIN_XY_NAMES.items():
-            self.oxy.addItem(v, k)
-        self.oxy.setCurrentIndex(self.oxy.findData(s.origin_xy))
+        self.oxy = OriginPicker(s.origin_xy)
+        self.odx = dspin(s.origin_dx, -2000, 2000, 1, 2)
+        self.ody = dspin(s.origin_dy, -2000, 2000, 1, 2)
+        for sp, ax in ((self.odx, "X"), (self.ody, "Y")):
+            sp.setSuffix(" mm")
+            sp.setToolTip(f"Flytta nollpunkten så här långt i {ax} från den valda punkten. "
+                          "Bra om hörnet är skadat eller sitter under ett spännjärn. 0 = ingen.")
         self.oz = QComboBox()
         for k, v in ORIGIN_Z_NAMES.items():
             self.oz.addItem(v, k)
         self.oz.setCurrentIndex(self.oz.findData(s.origin_z))
-        self.oxy.setToolTip("Den punkt på materialet där du nollställer X och Y på maskinen")
+        self.oxy.setToolTip("Klicka på den punkt på materialet där du nollställer X och Y på maskinen")
         self.oz.setToolTip("Ovansidan är vanligast. Undersidan är bra om materialets "
                            "tjocklek varierar och du nollar mot offerskivan.")
 
@@ -310,6 +369,12 @@ class StockDialog(QDialog):
         f1.addRow("Djup (Y)", self.h)
         f1.addRow("Tjocklek (Z)", self.t)
         f1.addRow("Nollpunkt X/Y", self.oxy)
+        odr = QHBoxLayout()
+        odr.addWidget(QLabel("X"))
+        odr.addWidget(self.odx, 1)
+        odr.addWidget(QLabel("Y"))
+        odr.addWidget(self.ody, 1)
+        f1.addRow("Förskjut nollpunkten", odr)
         f1.addRow("Nollpunkt Z", self.oz)
         f1.addRow("Flytta ritningen X", self.ox)
         f1.addRow("Flytta ritningen Y", self.oy)
@@ -542,6 +607,7 @@ class StockDialog(QDialog):
         self.p.material = self.mat.currentData()
         s.origin_xy = self.oxy.currentData()
         s.origin_z = self.oz.currentData()
+        s.origin_dx, s.origin_dy = self.odx.value(), self.ody.value()
         self.p.drawing_offset = (self.ox.value(), self.oy.value())
         mp = self.profiles[self.prof.currentData()]
         self.machine_changed = mp.profile != m.profile
