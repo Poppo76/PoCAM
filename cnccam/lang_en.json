@@ -973,7 +973,41 @@
 "Så här långt från spännjärnet håller sig fräsens kant i sidled": "The edge of the bit stays this far from the clamp sideways",
 "Förflyttningar över ett spännjärn går så här högt över det": "Rapid moves over a clamp go this high above it",
 "Avstånd i sidled (XY)": "Distance sideways (XY)",
-"Avstånd ovanför (Z)": "Distance above (Z)"
+"Avstånd ovanför (Z)": "Distance above (Z)",
+"Klampbibliotek": "Clamp library",
+"Klampbibliotek …": "Clamp library …",
+"Klamptyp": "Clamp type",
+"Placera spännjärn": "Place clamp",
+"Placera (klicka i ritningen)": "Place (click in the drawing)",
+"Rita eget (dra från hörn till hörn)": "Draw your own (drag from corner to corner)",
+"Spännjärnlista …": "Clamp list …",
+"Sluta placera (Esc)": "Stop placing (Esc)",
+"Eget mått": "Custom size",
+"Vrid 90°": "Rotate 90°",
+"Duplicera": "Duplicate",
+"Ny klamptyp": "New clamp type",
+"3018-klammer": "3018 clamp",
+"Långt spännjärn": "Long strap clamp",
+"Låg klammer / skruvhuvud": "Low clamp / screw head",
+"Skruvstyckets käft": "Vise jaw",
+"Aluminiumklammern som följer med de flesta 3018-maskiner": "The aluminium clamp that comes with most 3018 machines",
+"Spännjärn med skruv och mutter, t.ex. från en spännjärnssats": "Strap clamp with bolt and nut, e.g. from a clamping kit",
+"Skruv med bricka eller en låg tvinge-klammer": "Screw with washer or a low hold-down clamp",
+"Käften på ett litet maskinskruvstycke (höjd över materialet)": "The jaw of a small machine vise (height above the stock)",
+"Inbyggd klamptyp: den kan ändras men inte tas bort. Återställ ger tillbaka programmets mått. Vill du ha båda: tryck Klona. Spännjärn av typen i projektet får de nya måtten när du trycker OK.": "Built-in clamp type: it can be changed but not removed. Reset brings back the program's sizes. Want both: press Clone. Clamps of this type in the project get the new sizes when you press OK.",
+"Hur brett spännjärnet är i X-led sett ovanifrån (R vrider det 90° när du placerar det)": "How wide the clamp is in X seen from above (R rotates it 90° when you place it)",
+"Hur djupt spännjärnet är i Y-led sett ovanifrån": "How deep the clamp is in Y seen from above",
+"Hur högt spännjärnet (med skruv och mutter) står över materialets ovansida": "How high the clamp (with bolt and nut) stands above the top of the stock",
+"Välj klamptyp i knappen Spännjärn i ritningen och klicka där den sitter, dra sedan spännjärnet dit du vill. Här kan du ändra typ, läge och mått exakt. Byter du typ får spännjärnet typens mått. Fickor håller avståndet till spännjärnen, förflyttningar lyfts över dem och programmet varnar om en bana går in i dem.": "Pick a clamp type with the Clamps button in the drawing and click where it sits, then drag the clamp where you want it. Here you can change type, position and size exactly. If you change the type the clamp gets the type's size. Pockets keep the distance to the clamps, rapid moves are lifted over them and the program warns if a toolpath runs into them.",
+"Lägg till ett spännjärn av typen till vänster (mitt på materialets vänsterkant; dra det sedan dit du vill)": "Add a clamp of the type on the left (on the left edge of the stock; then drag it where you want it)",
+"Vrid det markerade spännjärnet 90° runt sin mitt": "Rotate the selected clamp 90° around its centre",
+"En kopia av det markerade, 10 mm åt höger": "A copy of the selected one, 10 mm to the right",
+"Spännjärn: välj en klamptyp och klicka där den sitter, dra sedan spännjärnen dit du vill. Rita eget, ändra listan eller klampbiblioteket finns också i menyn.": "Clamps: pick a clamp type and click where it sits, then drag the clamps where you want them. Draw your own, edit the list or the clamp library are also in the menu.",
+"Chuckens diameter": "Chuck diameter",
+"Chuckens längd": "Chuck length",
+"Diametern på chucken / spännhylsans mutter (ER11 ca 16 mm, ER16 ca 22 mm). Banorna håller chucken borta från spännjärnen och simuleringen varnar om den tar i materialet.": "Diameter of the chuck / collet nut (ER11 about 16 mm, ER16 about 22 mm). The toolpaths keep the chuck away from the clamps and the simulation warns if it touches the stock.",
+"Hur lång chucken är från utsticket och uppåt. Syns i simuleringen och ritningen av verktyget. Ovanför chucken räknar programmet också med chuckens diameter.": "How long the chuck is from the stickout upwards. Shown in the simulation and the tool drawing. Above the chuck the program also counts with the chuck's diameter.",
+"Chucken är smalare än skaftet – stämmer måtten?": "The chuck is narrower than the shank – are the sizes right?"
 },
 "templates": [
 [
@@ -1723,6 +1757,62 @@
 [
 "⚠ KROCK: fräsen går in i spännjärn {0} i {1} (röda prickar). Räkna om banorna eller flytta spännjärnet.",
 "⚠ COLLISION: the bit runs into clamp {0} in {1} (red dots). Recalculate the toolpaths or move the clamp."
+],
+[
+"Spännjärn {0} vridet 90°.",
+"Clamp {0} rotated 90°."
+],
+[
+"Tog bort spännjärn {0}.",
+"Removed clamp {0}."
+],
+[
+"{0} spännjärn fick klamptypens nya mått.",
+"{0} clamps got the clamp type's new size."
+],
+[
+"Spännjärn {0} flyttat till X {1} Y {2}. Tryck Generera för att räkna om banorna.",
+"Clamp {0} moved to X {1} Y {2}. Press Generate to recalculate the toolpaths."
+],
+[
+"Spännjärn {0} ({1}) placerat. Klicka för fler, Esc avslutar. Dra det för att flytta det. Tryck Generera för att räkna om banorna.",
+"Clamp {0} ({1}) placed. Click for more, Esc stops. Drag it to move it. Press Generate to recalculate the toolpaths."
+],
+[
+"{0} ({1} × {2} × {3} mm): klicka där spännjärnet sitter. Du kan lägga flera. R vrider 90°, Esc avslutar. Dra ett spännjärn för att flytta det.",
+"{0} ({1} × {2} × {3} mm): click where the clamp sits. You can place several. R rotates 90°, Esc stops. Drag a clamp to move it."
+],
+[
+"{0} {1} × {2} mm, mitt X {3} Y {4}. Klicka för att lägga dit det, R vrider 90°, Esc avslutar.",
+"{0} {1} × {2} mm, centre X {3} Y {4}. Click to place it, R rotates 90°, Esc stops."
+],
+[
+"Spännjärn {0}: X {1} Y {2} (flyttat X {3}, Y {4} mm)",
+"Clamp {0}: X {1} Y {2} (moved X {3}, Y {4} mm)"
+],
+[
+"{0}: {1} × {2} mm, {3} mm högt. Banorna håller {4} mm avstånd. Dra för att flytta, R vrider, Delete tar bort, dubbelklicka för mått.",
+"{0}: {1} × {2} mm, {3} mm high. The toolpaths keep {4} mm away. Drag to move, R rotates, Delete removes, double-click for size."
+],
+[
+"Spännjärn {0} ({1})",
+"Clamp {0} ({1})"
+],
+[
+"{0} (kopia)",
+"{0} (copy)"
+],
+[
+"{0}: {1} × {2} mm, {3} mm högt. Banorna håller {4} mm avstånd. Dra för att flytta, dra i en kant eller ett hörn för att ändra storleken. R vrider, Delete tar bort, dubbelklicka för mått.",
+"{0}: {1} × {2} mm, {3} mm high. The toolpaths keep {4} mm away. Drag to move, drag an edge or a corner to resize. R rotates, Delete removes, double-click for size."
+],
+[
+"Spännjärn {0}: {1} × {2} mm, X {3} Y {4}",
+"Clamp {0}: {1} × {2} mm, X {3} Y {4}"
+],
+[
+"Spännjärn {0}: {1} × {2} mm. Tryck Generera för att räkna om banorna.",
+"Clamp {0}: {1} × {2} mm. Press Generate to recalculate the toolpaths."
 ]
 ]
 }
