@@ -573,8 +573,9 @@ def _offset_level(b: PathBuilder, C_safe, grid: Grid, T, z: float, prev: float, 
     även smala remsor längs X som raderna kunde missa."""
     from shapely.geometry import LineString
     from shapely.geometry.polygon import orient
-    from .toolpath import polygons_of, ring_coords, start_at_nearest, tour
+    from .toolpath import polygons_of, ring_coords, start_at_nearest, tour, nested_order
     sign = 1.0 if climb else -1.0
+    allowed_safe = C_safe <= z + 1e-9
     areas = _level_regions(C_safe, grid, z)
     if not areas:
         return
@@ -590,13 +591,13 @@ def _offset_level(b: PathBuilder, C_safe, grid: Grid, T, z: float, prev: float, 
             levels.append(ps)
             k += 1
         rings = []
-        for ps in reversed(levels):              # inifrån och ut
-            for p in ps:
-                p = orient(p, sign)
-                for r in [p.exterior, *p.interiors]:
-                    c = ring_coords(r)
-                    if len(c) >= 3:
-                        rings.append(c)
+        # Inifrån och ut, en gren i taget (se nested_order)
+        for p in nested_order(levels, (b.x, b.y)):
+            p = orient(p, sign)
+            for r in [p.exterior, *p.interiors]:
+                c = ring_coords(r)
+                if len(c) >= 3:
+                    rings.append(c)
         if rings:
             plans.append((area, rings))
     reps = [tuple(r[0][0]) for _, r in plans]
@@ -605,7 +606,8 @@ def _offset_level(b: PathBuilder, C_safe, grid: Grid, T, z: float, prev: float, 
         inside = area.buffer(1e-3)
         first = True
         while rings:
-            # Närmaste ring härnäst (ringarna ligger ungefär inifrån och ut)
+            # Närmaste ring bland de närmast följande (ringarna ligger inifrån och
+            # ut; runt en ö tas t.ex. alla ringar närmast ön i en följd)
             window = rings[:6]
             i = min(range(len(window)), key=lambda i: float(np.min(np.hypot(
                 window[i][:, 0] - b.x, window[i][:, 1] - b.y))))
@@ -613,7 +615,10 @@ def _offset_level(b: PathBuilder, C_safe, grid: Grid, T, z: float, prev: float, 
             sx, sy = float(ring[0][0]), float(ring[0][1])
             d = math.hypot(sx - b.x, sy - b.y)
             if first:
-                _low_hop(b, T, grid, (sx, sy), z)
+                # Nytt område på samma nivå: ofta små bitar en millimeter bort (t.ex.
+                # längs en sluttning). Mata dit om vägen är fri och det går fortare
+                # än att lyfta (Z är långsam), annars ett så lågt lyft som möjligt.
+                _move_to(b, T, grid, allowed_safe, (sx, sy), z)
                 first = False
             elif d > 1e-6:
                 link = LineString([(b.x, b.y), (sx, sy)])

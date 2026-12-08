@@ -48,10 +48,10 @@ def _project_part(project) -> str:
 def signatures(project, library, geometry_version: int = 0) -> dict:
     """En signatur per bearbetning. Ändras signaturen behöver banan räknas om.
 
-    Med matning efter ingrepp beror en bana också på banorna före (materialet som
-    redan är borta), så en ändrad bearbetning gör alla efter den inaktuella."""
+    En bana beror också på banorna före: med matning efter ingrepp på materialet
+    som redan är borta, och den börjar där förra bearbetningen slutade (se
+    ``toolpath.chain_start``). En ändrad bearbetning gör alla efter den inaktuella."""
     base = _project_part(project) + f"|geom{geometry_version}"
-    adapt = getattr(project.machine, "feed_adapt", True)
     out = {}
     prev = ""
     for op in project.operations:
@@ -62,7 +62,7 @@ def signatures(project, library, geometry_version: int = 0) -> dict:
             # 3D fin varnar/beter sig olika beroende på om 3D grov finns före
             own += repr([(o.kind, o.enabled) for o in project.operations
                          if o.kind in (ROUGH3D, FINISH3D)])
-        h = hashlib.sha1((base + own + (prev if adapt else "")).encode()).hexdigest()
+        h = hashlib.sha1((base + own + prev).encode()).hexdigest()
         out[op.id] = h
         if op.enabled:
             prev = h
@@ -72,7 +72,8 @@ def signatures(project, library, geometry_version: int = 0) -> dict:
 def compute(snap: Snapshot) -> Result:
     """Räkna fram alla banor. Kastar progress.Cancelled om användaren avbryter."""
     from .feedadapt import adapt_feeds
-    from .toolpath import dowel_toolpath, generate, _generate_rotary, check_tool_reach
+    from .toolpath import (dowel_toolpath, generate, _generate_rotary, check_tool_reach,
+                           chain_start)
     from . import clamps
 
     project, drawing, library, model = snap.project, snap.drawing, snap.library, snap.model
@@ -134,7 +135,9 @@ def compute(snap: Snapshot) -> Result:
                 end()
                 continue
             try:
-                tp = generate(op, tool, drawing, project, model)
+                tp = generate(op, tool, drawing, project, model,
+                              start=chain_start([t for t in toolpaths
+                                                 if not getattr(t, "dowel", False)], op, tool))
                 check_tool_reach(tp)
                 clamps.check(tp, project)
             except progress.Cancelled:
