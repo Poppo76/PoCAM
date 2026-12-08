@@ -156,6 +156,8 @@ def compute(snap: Snapshot) -> Result:
                 warnings[op.id] = tp.warnings
             toolpaths.append(tp)
             end()
+    from .toolpath import protect_tabs
+    protect_tabs(toolpaths)           # 3D-banorna får inte fräsa bort flikarna
     start("Matning efter ingrepp")
     try:
         adapt_feeds(toolpaths, project)

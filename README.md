@@ -137,6 +137,10 @@ Nytt i 2.3.12 (kortare och snabbare banor):
   för de stora).
 - **Nästa bearbetning börjar där förra slutade** (samma fräs och sida), i stället för att börja
   med det som ligger närmast nollpunkten.
+- **Hållflikarna blir kvar även med 3D-fräsning.** När 3D grov/fin fräste runt en modell som
+  är lika djup som materialet gick fräsen ner till botten precis där profilens flikar skulle stå,
+  så delen satt inte fast (flikarna fanns i profilen men materialet var redan borta). Nu går
+  3D-banorna över flikarna, upp till flikens ovansida.
 - 3D grov: små områden bredvid varandra på samma nivå nås med matning i stället för lyft när
   vägen är fri och det går fortare.
 - Det som fräses är detsamma som förut (kontrollerat med simuleringen); bara ordningen och

@@ -206,3 +206,41 @@ def test_signatures_follow_previous_ops(tmp_path):
     b = jobs.signatures(p, lib)
     # Andra bearbetningen börjar där den första slutade: den blir också inaktuell
     assert a[p.operations[1].id] != b[p.operations[1].id]
+
+
+def test_3d_paths_keep_profile_tabs(tmp_path):
+    """3D grov/fin runt en kloss lika djup som materialet fräste bort flikarna
+    som profilen runt klossen skulle lämna (delen satt inte fast)."""
+    pytest.importorskip("trimesh")
+    import trimesh
+    from cnccam.model3d import load_stl, place
+    from cnccam.project import ROUGH3D, FINISH3D
+    from cnccam.toolpath import generate_all
+    from cnccam.tools import ToolLibrary
+    m = trimesh.creation.box((57, 43, 7))
+    m.apply_translation((0, 0, 3.5))
+    m.export(tmp_path / "kloss.stl")
+    model = load_stl(tmp_path / "kloss.stl")
+    p = Project(stock=Stock(65.4, 50.9, 7))
+    P = place(model, p.model_placement, p.stock).reshape(-1, 3)
+    x0, y0 = P[:, 0].min(), P[:, 1].min()
+    x1, y1 = P[:, 0].max(), P[:, 1].max()
+    d = Drawing([poly_shape([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])])
+    lib = ToolLibrary(tmp_path / "t.json")
+    p.operations = [
+        Operation(ROUGH3D, "flat2", depth=7, stepdown=1.5, allowance=0.3),
+        Operation(FINISH3D, "flat2", depth=7, direction="xw"),
+        Operation(PROFILE, "flat2", shape_ids=[0], depth=7, stepdown=1.5, tabs=4,
+                  tab_height=1.0)]
+    tps = generate_all(p, d, lib, model)
+    prof = tps[-1]
+    assert len(prof.tabs_xy) == 4 and prof.tab_zones
+    res = 0.1
+    hm = simulate(tps, p.stock, resolution=res)
+    for tx, ty in prof.tabs_xy:
+        # Mitt i fliken (där profilens fräs gick) står materialet kvar 1 mm
+        z = hm.z[int(round(ty / res)), int(round(tx / res))]
+        assert z == pytest.approx(-6.0, abs=0.06), (tx, ty, z)
+    # Utanför flikarna är delen loss runt om (ända ner)
+    assert hm.z[int(round((y0 + y1) / 2 / res)), int(round((x0 - 1.0) / res))] <= -6.95 or \
+        any(abs((y0 + y1) / 2 - ty) < 4 for _, ty in prof.tabs_xy)

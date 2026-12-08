@@ -47,6 +47,8 @@ class Toolpath:
     warnings: list[str] = field(default_factory=list)
     # Hållflikarnas mitt (x, y), för att visa och dra dem i ritningen
     tabs_xy: list = field(default_factory=list)
+    # Hållflikarnas kropp: [(yta i XY, flikens ovansida Z)], se protect_tabs
+    tab_zones: list = field(default_factory=list)
 
     def length(self, kind: str | None = None) -> float:
         total = 0.0
@@ -465,6 +467,68 @@ def ring_tab_intervals(pts: np.ndarray, count: int, width: float, positions=(),
     return merged
 
 
+def tab_bodies(pts: np.ndarray, intervals, r: float, tab_top: float) -> list:
+    """Flikarnas kropp i XY: banans bit över fliken, bred som fräsen. Det är
+    materialet som ska stå kvar upp till ``tab_top``."""
+    if not intervals:
+        return []
+    from shapely.ops import substring
+    line = LineString(pts)
+    out = []
+    for a, b in intervals:
+        piece = substring(line, max(a, 0.0), min(b, line.length))
+        if not piece.is_empty:
+            out.append((piece.buffer(max(r, 0.05), cap_style="flat"), float(tab_top)))
+    return out
+
+
+def protect_tabs(toolpaths: list[Toolpath]) -> None:
+    """Låt 3D-banorna gå över hållflikarna i profilerna.
+
+    3D grov/fin fräser runt modellen ända ner till dess botten, och har
+    modellen samma djup som profilen tog 3D-fräsen bort materialet där
+    flikarna skulle stå innan (eller efter) profilen kom dit: delen satt inte
+    fast. Nu höjs 3D-banan till flikens ovansida där fräsen annars skulle
+    skära i en flik. Flikarna bryts loss och putsas som vanligt efteråt."""
+    from shapely import contains_xy
+    zones = [(z, getattr(tp.operation, "face", 1)) for tp in toolpaths
+             if tp.operation.kind == PROFILE for z in getattr(tp, "tab_zones", [])]
+    if not zones:
+        return
+    for tp in toolpaths:
+        if tp.operation.kind not in OPS_3D or not tp.moves or getattr(tp, "side", None):
+            continue
+        face = getattr(tp.operation, "face", 1)
+        r = tp.tool.diameter / 2 + 0.2
+        mine = [((poly.buffer(r), top)) for (poly, top), f in zones if f == face]
+        if not mine:
+            continue
+        lowest = min(top for _, top in mine)
+        out = [tp.moves[0]]
+        changed = False
+        for m in tp.moves[1:]:
+            a = out[-1]
+            if min(a.z, m.z) >= lowest - 1e-6:
+                out.append(m)
+                continue
+            # Dela långa rörelser så att höjningen följer flikens kant
+            n = max(1, int(math.ceil(math.hypot(m.x - a.x, m.y - a.y) / 0.25)))
+            t = np.linspace(0.0, 1.0, n + 1)[1:]
+            xs, ys, zs = a.x + (m.x - a.x) * t, a.y + (m.y - a.y) * t, a.z + (m.z - a.z) * t
+            zz = zs.copy()
+            for poly, top in mine:
+                inside = contains_xy(poly, xs, ys)
+                zz = np.where(inside, np.maximum(zz, top), zz)
+            if np.allclose(zz, zs):
+                out.append(m)
+                continue
+            changed = True
+            for x, y, z in zip(xs, ys, zz):
+                out.append(Move(m.kind, float(x), float(y), float(z), m.f))
+        if changed:
+            tp.moves = out
+
+
 def tab_centers_xy(pts: np.ndarray, intervals) -> list[tuple[float, float]]:
     """Mitten på varje flik som (x, y) (en flik över startpunkten räknas en gång)."""
     from shapely.geometry import LineString
@@ -711,12 +775,14 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
                     tabs = ring_tab_intervals(ring_l, op.tabs, tw, tab_pos, tab_reach) \
                         if op.tabs > 0 else []
                     tp.tabs_xy += tab_centers_xy(ring_l, tabs)
+                    tp.tab_zones += tab_bodies(ring_l, tabs, r, tab_top)
                     _profile_lead(op, b, ring_l, arc_in, arc_out, levels, tab_top, tabs)
                     b.retract()
                     continue
                 n_nolead += 1
             length = float(np.sum(np.hypot(*np.diff(pts, axis=0).T)))
             tp.tabs_xy += tab_centers_xy(pts, tabs)
+            tp.tab_zones += tab_bodies(pts, tabs, r, tab_top)
             b.rapid_xy(*pts[0])
             cleared = -op.start_depth
             bottom = levels[-1] if levels else -op.depth
@@ -1352,6 +1418,7 @@ def generate_all(project: Project, drawing: Drawing, library, model=None) -> lis
         check_tool_reach(tp)
         clamps.check(tp, project)
         result.append(tp)
+    protect_tabs(result)
     from .feedadapt import adapt_feeds
     adapt_feeds(result, project)
     return result
