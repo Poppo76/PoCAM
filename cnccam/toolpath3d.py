@@ -91,7 +91,8 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
         # (300 mm/min) flaskhalsen, och höjdkurvorna tar dem ändå
         moves += _raster_finish(C, grid.xs, grid.ys, grid.dy, tool, op, machine, levels=True,
                                 outside=None if zone is None else ~zone, C_true=C_full,
-                                skip=_skip_mask(steep_raw, grid) if direction == "xw" else None)
+                                skip=_skip_mask(steep_raw, grid) if direction == "xw" else None,
+                                steep=steep_raw if direction == "xw" else None)
     if direction in ("xw", "w"):
         moves += waterline_finish(C_full, grid, tool, op, machine, steep,
                                   start=moves[-1] if moves else None)
@@ -327,7 +328,8 @@ def _line_top(C, xs, ys, a, b) -> float:
     return float(z.max()) + 0.01
 
 
-def _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside=None, C_true=None):
+def _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside=None, C_true=None,
+                    steep=None):
     """Linjer längs X utan de branta partierna (som höjdkurvorna tar), i en
     ordning som håller fräsen på samma höjd: alla bitar nere på botten i en
     följd, alla bitar uppe på toppen i en följd, osv. Förr gick varje rad upp
@@ -351,7 +353,13 @@ def _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside=None, C_true
         cut = (C[j] < -0.01) & ~skip[j]
         if not cut.any():
             continue
-        cut = cut | np.roll(cut, 1) | np.roll(cut, -1)
+        grown = cut | np.roll(cut, 1) | np.roll(cut, -1)
+        if steep is not None:
+            # Inte en ruta upp på en brant vägg: vid en lodrät vägg (en ruta bred, så
+            # _skip_mask tar inte bort något) gick varje rad annars rakt upp till
+            # väggens krön och ner igen. Väggen tar höjdkurvorna.
+            grown &= cut | ~steep[j]
+        cut = grown
         if outside is not None:
             # Inte en ruta ut över kanten av området runt modellen: där är höjden
             # satt till ovansidan, och fräsen klättrade rakt upp i luften (Z är
@@ -417,13 +425,13 @@ def _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside=None, C_true
 
 
 def _raster_finish(C, xs, ys, dy, tool, op, machine, levels=True, skip=None, outside=None,
-                   C_true=None):
+                   C_true=None, steep=None):
     # Modellens verkliga kontaktkarta för kontroll av förflyttningar (C kan vara
     # höjd till ovansidan utanför området runt modellen)
     Ck = C if C_true is None else C_true
     if skip is not None and not (levels and op.stepdown and op.stepdown > 0
                                  and float(C.min()) < -op.stepdown):
-        return _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside, C_true)
+        return _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside, C_true, steep)
     feed = op.feed or tool.feed
     plunge = op.plunge or tool.plunge
     step = max(op.stepover_distance(tool, tool.diameter), dy)
@@ -461,7 +469,10 @@ def _raster_finish(C, xs, ys, dy, tool, op, machine, levels=True, skip=None, out
                 cut = cut & ~skip[j]
             if not cut.any():
                 continue
-            cut = cut | np.roll(cut, 1) | np.roll(cut, -1)
+            grown = cut | np.roll(cut, 1) | np.roll(cut, -1)
+            if steep is not None:
+                grown &= cut | ~steep[j]    # inte upp på en lodrät vägg (höjdkurvorna tar den)
+            cut = grown
             if outside is not None:
                 cut &= ~outside[j]          # inte klättra upp i luften vid kanten
             runs = _runs(cut)

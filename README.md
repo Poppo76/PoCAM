@@ -121,6 +121,12 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.11 (snabbare 3D finfräsning vid kanter):
+- **Linjer + höjdkurvor går inte längre upp och ner för lodräta kanter.** Vid en helt lodrät
+  vägg (t.ex. modellens ytterkant) klättrade varje linje upp till krönet och ner igen, och
+  Z-axeln är långsam. Nu slutar linjerna vid väggens fot och höjdkurvorna tar väggen, som det var
+  tänkt. Samma resultat, kortare tid (ca 20 % på en enkel kloss).
+
 Nytt i 2.3.10 (rättning):
 - **Ingen krasch när du ritar en figur** (rektangel, cirkel, linje …) medan ett spännjärn är
   markerat. Programmet stängdes då med `Windows fatal exception: code 0xc0000374`. Ritningen
