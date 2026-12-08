@@ -121,6 +121,12 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.10 (rättning):
+- **Ingen krasch när du ritar en figur** (rektangel, cirkel, linje …) medan ett spännjärn är
+  markerat. Programmet stängdes då med `Windows fatal exception: code 0xc0000374`. Ritningen
+  byggdes om på ett sätt som raderade spännjärnets handtag två gånger. Nu tas objekten bort ett i
+  taget så att de bara raderas en gång.
+
 Nytt i 2.3.9 (rättning):
 - **Ingen varning i konsolen** (`RuntimeWarning: invalid value encountered in divide` från
   pyqtgraph) när simuleringen visar verktyget. Verktygets 3D-form hade trianglar utan yta vid
