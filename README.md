@@ -121,6 +121,12 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.9 (rättning):
+- **Ingen varning i konsolen** (`RuntimeWarning: invalid value encountered in divide` från
+  pyqtgraph) när simuleringen visar verktyget. Verktygets 3D-form hade trianglar utan yta vid
+  spetsen (kulfräs och V-fräs utan spetsbredd), som gav ogiltiga normaler. De tas nu bort och
+  normalerna räknas säkert. Utseendet är detsamma.
+
 Nytt i 2.3.8 (slimmare och modernare utseende):
 - **Ett gemensamt, tätare tema** för ljust och mörkt läge: tunnare ramar, mindre ikoner (20 px i
   verktygsfältet, 16 px i ritverktygen och flikarna), jämna marginaler och samma stil på knappar,

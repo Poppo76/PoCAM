@@ -800,4 +800,37 @@ def tool_mesh(tool, length: float | None = None, cols: int = 32):
             a, b = i * cols + j, i * cols + (j + 1) % cols
             c, d = a + cols, b + cols
             faces += [(a, b, d), (a, d, c)]
-    return gl.MeshData(vertexes=np.array(verts, float), faces=np.array(faces, int))
+    return safe_mesh(np.array(verts, float), np.array(faces, int))
+
+
+def clean_mesh(verts: np.ndarray, faces: np.ndarray, eps: float = 1e-12):
+    """Tar bort trianglar utan yta (t.ex. vid verktygets spets där alla hörn
+    ligger i samma punkt) och räknar ut normaler per hörn utan att dela med
+    noll. Returnerar (hörn, trianglar, normaler)."""
+    verts = np.asarray(verts, float).reshape(-1, 3)
+    faces = np.asarray(faces, np.int64).reshape(-1, 3)
+    if len(faces):
+        v = verts[faces]
+        fn = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
+        keep = (fn * fn).sum(axis=1) > eps
+        faces, fn = faces[keep], fn[keep]
+    else:
+        fn = np.zeros((0, 3))
+    vn = np.zeros_like(verts)
+    for k in range(3):
+        np.add.at(vn, faces[:, k], fn)
+    ln = np.sqrt((vn * vn).sum(axis=1))
+    ok = ln > eps
+    vn[ok] /= ln[ok, None]
+    vn[~ok] = 0.0
+    return verts, faces, vn.astype(np.float32)
+
+
+def safe_mesh(verts, faces):
+    """MeshData utan trianglar utan yta och med färdiga normaler, så att
+    pyqtgraph inte delar med noll (RuntimeWarning: invalid value)."""
+    import pyqtgraph.opengl as gl
+    v, f, n = clean_mesh(verts, faces)
+    md = gl.MeshData(vertexes=v, faces=f)
+    md._vertexNormals = n
+    return md
