@@ -121,6 +121,32 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.12 (kortare och snabbare banor):
+- **Fickor fräses en gren i taget.** När en ficka delar sig (runt öar, i en hantel- eller
+  hjärtform) gjordes förr varje ring i alla grenar innan nästa ring, och fräsen hoppade fram och
+  tillbaka. Nu görs en gren klar inifrån och ut innan nästa. Hjärtat: 7 % kortare tid och 70 %
+  mindre snabbrörelser. Gäller även *Rensa koppar* (12 % fortare) och 3D grovfräsning.
+- **Restmaterial: ett hörn i taget.** Förr åkte fräsen runt till alla hörn en gång per djup.
+  Nu görs varje hörn klart på alla djup, i kortaste ordning, och fräsen går tillbaka i sitt eget
+  spår i stället för att lyfta när det går fortare. Ca 60 % kortare tid.
+- **Profil och gravyr börjar där det är närmast.** Ordningen räknas på punkten där fräsen
+  verkligen går in (inte formens mitt), och öppna linjer fräses från den ände som är närmast.
+- **Isolering (kretskort) lyfter inte mellan varven** runt samma kopparbit: fräsen matas över
+  på djupet när vägen inte kommer närmare kopparen än spårets halva bredd. Ca 13 % fortare.
+- **Borrning: små och stora hål i en gemensam ordning** (förr alla små först och sedan tillbaka
+  för de stora).
+- **Nästa bearbetning börjar där förra slutade** (samma fräs och sida), i stället för att börja
+  med det som ligger närmast nollpunkten.
+- **Hållflikarna blir kvar även med 3D-fräsning.** När 3D grov/fin fräste runt en modell som
+  är lika djup som materialet gick fräsen ner till botten precis där profilens flikar skulle stå,
+  så delen satt inte fast (flikarna fanns i profilen men materialet var redan borta). Nu går
+  3D-banorna över flikarna, upp till flikens ovansida.
+- 3D grov: små områden bredvid varandra på samma nivå nås med matning i stället för lyft när
+  vägen är fri och det går fortare.
+- Det som fräses är detsamma som förut (kontrollerat med simuleringen); bara ordningen och
+  förflyttningarna har ändrats. Hållflikarna kan hamna på ett annat ställe längs konturen,
+  eftersom fräsen kan gå in på ett annat ställe.
+
 Nytt i 2.3.11 (snabbare 3D finfräsning vid kanter):
 - **Linjer + höjdkurvor går inte längre upp och ner för lodräta kanter.** Vid en helt lodrät
   vägg (t.ex. modellens ytterkant) klättrade varje linje upp till krönet och ner igen, och
