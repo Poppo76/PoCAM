@@ -121,6 +121,24 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
+Nytt i 2.3.11 (snabbare 3D finfräsning vid kanter):
+- **Linjer + höjdkurvor går inte längre upp och ner för lodräta kanter.** Vid en helt lodrät
+  vägg (t.ex. modellens ytterkant) klättrade varje linje upp till krönet och ner igen, och
+  Z-axeln är långsam. Nu slutar linjerna vid väggens fot och höjdkurvorna tar väggen, som det var
+  tänkt. Samma resultat, kortare tid (ca 20 % på en enkel kloss).
+
+Nytt i 2.3.10 (rättning):
+- **Ingen krasch när du ritar en figur** (rektangel, cirkel, linje …) medan ett spännjärn är
+  markerat. Programmet stängdes då med `Windows fatal exception: code 0xc0000374`. Ritningen
+  byggdes om på ett sätt som raderade spännjärnets handtag två gånger. Nu tas objekten bort ett i
+  taget så att de bara raderas en gång.
+
+Nytt i 2.3.9 (rättning):
+- **Ingen varning i konsolen** (`RuntimeWarning: invalid value encountered in divide` från
+  pyqtgraph) när simuleringen visar verktyget. Verktygets 3D-form hade trianglar utan yta vid
+  spetsen (kulfräs och V-fräs utan spetsbredd), som gav ogiltiga normaler. De tas nu bort och
+  normalerna räknas säkert. Utseendet är detsamma.
+
 Nytt i 2.3.8 (slimmare och modernare utseende):
 - **Ett gemensamt, tätare tema** för ljust och mörkt läge: tunnare ramar, mindre ikoner (20 px i
   verktygsfältet, 16 px i ritverktygen och flikarna), jämna marginaler och samma stil på knappar,

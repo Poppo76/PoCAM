@@ -264,7 +264,7 @@ class DrawingView(QGraphicsView):
     # ------------------------------------------------------------- innehåll
     def set_content(self, drawing: Drawing | None, stock, fit=False):
         self.scene_.blockSignals(True)
-        self.scene_.clear()
+        self._clear_scene()
         self._forget_items()
         # Material
         self.stock_item = self.scene_.addRect(QRectF(0, 0, stock.width, stock.height),
@@ -323,8 +323,18 @@ class DrawingView(QGraphicsView):
             self.scene_.addItem(it)
             self.clamp_items.append(it)
 
+    def _clear_scene(self):
+        """Ta bort allt ur scenen. Inte med scene_.clear(): den raderar objekten i
+        C++ medan Python fortfarande har pekare till dem (t.ex. spännjärnens
+        handtag), och när pekarna sedan släpps raderas de en gång till, vilket
+        kraschar programmet (Windows: 0xc0000374). removeItem() lämnar över
+        objekten till Python, som raderar dem en gång när pekarna släpps."""
+        for it in self.scene_.items():
+            if it.parentItem() is None and it.scene() is self.scene_:
+                self.scene_.removeItem(it)
+
     def _forget_items(self):
-        """Glöm allt som låg i scenen (scene_.clear() har tagit bort det). Även
+        """Glöm allt som låg i scenen (_clear_scene() har tagit bort det). Även
         halvfärdiga drag, ritade förhandsvisningar och flikhandtag: pekare till
         borttagna objekt ger annars gamla rester eller krascher."""
         self.model_item = None
