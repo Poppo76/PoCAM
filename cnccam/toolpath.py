@@ -49,6 +49,8 @@ class Toolpath:
     tabs_xy: list = field(default_factory=list)
     # Hållflikarnas kropp: [(yta i XY, flikens ovansida Z)], se protect_tabs
     tab_zones: list = field(default_factory=list)
+    # Profilen har redan varnat för skaftet (se _profile, skaftfrigång)
+    shank_noted: bool = False
 
     def length(self, kind: str | None = None) -> float:
         total = 0.0
@@ -172,7 +174,9 @@ class PathBuilder:
 
     def plunge(self, z, cleared_z=0.0):
         """Gå ner till z. Snabbt ner till strax ovanför redan fräst nivå, sedan matning."""
-        fast_z = cleared_z + self.m.clearance
+        # Aldrig snabbt under målet: står fräsen på en hållflik (målet ovanför förra
+        # nivån) gick snabbrörelsen förr ner i fliken och matningen sedan upp igen
+        fast_z = max(cleared_z, z) + self.m.clearance
         if self.z > fast_z:
             self._add(RAPID, self.x, self.y, fast_z)
         self._add(PLUNGE, self.x, self.y, z, self.plunge_rate)
@@ -695,8 +699,46 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
     n_inner = len(ordered)
     last = ordered[-1].points[0] if ordered else (b.x, b.y)
     ordered += order_nearest([s for s, k in zip(shapes, inner) if not k], tuple(last))
+    # Utsida på en del med hål: hålen (former inuti en annan vald form, udda
+    # antal nivåer in) fräses på sin insida. Förr fräste profilen utanför hålet,
+    # rakt in i delen. Delar som ligger närmare varandra än fräsens diameter
+    # fräses ut tillsammans (runt båda), annars skar fräsen i grannen.
+    sel_polys = [shape_polygon(s) if (s.closed and op.side != ON) else None for s in ordered]
+    nest = []
+    for i, p in enumerate(sel_polys):
+        rp = p.representative_point() if p is not None else None
+        nest.append(0 if rp is None else sum(
+            1 for j, q in enumerate(sel_polys)
+            if j != i and q is not None and q.area > p.area + 1e-9 and q.contains(rp)))
+    eff_side = [INSIDE if (op.side == OUTSIDE and n % 2) else op.side for n in nest]
+    merged_into = list(range(len(ordered)))
+    if op.side == OUTSIDE:
+        def root(k):
+            while merged_into[k] != k:
+                k = merged_into[k]
+            return k
+        outs = [i for i, p in enumerate(sel_polys) if p is not None and eff_side[i] == OUTSIDE]
+        for a_i, i in enumerate(outs):
+            for j in outs[a_i + 1:]:
+                if nest[i] == nest[j] and sel_polys[i].distance(sel_polys[j]) < 2 * r - 1e-3 \
+                        and not sel_polys[i].intersects(sel_polys[j]):
+                    ri, rj = root(i), root(j)
+                    if ri != rj:
+                        merged_into[max(ri, rj)] = min(ri, rj)
+        merged_into = [root(k) for k in range(len(ordered))]
+        n_merged = sum(1 for k in range(len(ordered)) if merged_into[k] != k)
+        if n_merged:
+            n_parts = n_merged + len({merged_into[k] for k in range(len(ordered))
+                                      if merged_into[k] != k})
+            tp.warnings.append(
+                f"{n_parts} delar ligger närmare varandra än fräsens diameter "
+                f"({tool.cutting_diameter():g} mm) och fräses ut tillsammans: mellanrummet "
+                "mellan dem blir kvar. Flytta isär dem eller välj en mindre fräs.")
     for si, s in enumerate(ordered):
         grp = 0 if si < n_inner else 1
+        if merged_into[si] != si:
+            continue                        # fräses ut tillsammans med en granne
+        side = eff_side[si]
         if op.side == ON or not s.closed:
             if op.side != ON and not s.closed:
                 tp.warnings.append("Öppen form fräses på linjen (kan inte ha utsida/insida).")
@@ -711,20 +753,29 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
                     pts = np.vstack([pts, pts[:1]])
             paths.append((pts, s.closed, None, grp))
             continue
-        poly = shape_polygon(s)
+        poly = sel_polys[si]
         if poly is None:
             continue
-        off = poly.buffer(r if op.side == OUTSIDE else -r, join_style="round", quad_segs=16)
+        members = [sel_polys[k] for k in range(len(ordered)) if merged_into[k] == si]
+        if len(members) > 1:
+            poly = unary_union(members)
+        off = poly.buffer(r if side == OUTSIDE else -r, join_style="round", quad_segs=16)
         polys = polygons_of(off)
         if not polys:
             tp.warnings.append("En form är för liten för verktyget och hoppas över.")
             continue
-        reliefs = corner_reliefs(poly, r, relief, cut_inside=(op.side == INSIDE)) \
+        reliefs = corner_reliefs(poly, r, relief, cut_inside=(side == INSIDE)) \
             if relief != "off" else []
         for p in polys:
+            # Sammanslagna delar kan stänga in ett mellanrum: fräs runt det också
+            for hole in (p.interiors if len(members) > 1 else ()):
+                hp = ring_coords(hole)
+                if hole.is_ccw != op.climb:
+                    hp = hp[::-1]
+                paths.append((hp, True, None, grp))
             ring = p.exterior
             # Medfräsning med medurs spindel: utsida medurs, insida moturs
-            want_ccw = (op.side == INSIDE) == op.climb
+            want_ccw = (side == INSIDE) == op.climb
             pts = ring_coords(ring)
             if ring.is_ccw != want_ccw:
                 pts = pts[::-1]
@@ -732,7 +783,7 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
                 pts, used = insert_reliefs(pts, reliefs, max(0.02, 0.002 * r))
                 n_relief += used
             # Det som bågarna för in- och utkörning måste hålla sig ifrån/inom
-            if op.side == OUTSIDE:
+            if side == OUTSIDE:
                 # Bågen får inte heller skära i grannarna (andra delar i samma profil)
                 near = [q for q in part_polys if q is not poly and not q.contains(poly)
                         and q.distance(poly) < 2 * (r + lead_r)]
@@ -757,7 +808,20 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
     if relief != "off" and op.side != ON and not n_relief:
         tp.warnings.append("Hörnfrigång: inga innerhörn hittades (bara rundade eller trubbiga hörn).")
     tab_reach = max(6.0, 2 * tool.cutting_diameter())
+    # Skaftfrigång: går profilen djupare än skärlängden och skaftet är tjockare
+    # än skäret, fräses spåret bredare upptill på spillsidan så att skaftet får
+    # plats. Förr gned skaftet mot båda väggarna i det smala spåret.
+    from .toolpath3d import shank_relief
+    relief_sh = shank_relief(tool, op.depth) if op.side != ON else 0.0
+    clear_depth = op.depth - tool.flute_len() + 0.3
+    if op.tabs > 0:
+        clear_depth = min(clear_depth, op.depth - op.tab_height)
+    n_clear = n_noclear = 0
     for pts, closed, guard in paths:
+        if closed and relief_sh > 0 and guard is not None and clear_depth > op.start_depth:
+            ok = _shank_clearance(op, b, pts, guard, part_polys, r, relief_sh, clear_depth, stepdown)
+            n_clear += ok
+            n_noclear += not ok
         if closed:
             pts = start_at_nearest(pts, b.x, b.y)
             tw = op.tab_width + tool.cutting_diameter()
@@ -831,9 +895,74 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
                 cleared = z
                 forward = not forward
         b.retract()
+    if n_clear or n_noclear:
+        fl, extra = tool.flute_len(), op.depth - tool.flute_len()
+        if n_clear:
+            tp.warnings.append(
+                f"Djupet {op.depth:g} mm är större än skärlängden {fl:g} mm, och skaftet "
+                f"({tool.shank_d():g} mm) är tjockare än skäret. Spåret fräses därför bredare de "
+                f"översta {clear_depth:.1f} mm på spillsidan, så att skaftet inte gnider där. "
+                f"Mot delens egen kant gnider skaftet ändå de översta {extra:.1f} mm. Välj en "
+                f"fräs med minst {math.ceil(op.depth)} mm skärlängd för profilen.")
+        else:
+            tp.warnings.append(
+                f"Djupet {op.depth:g} mm är större än skärlängden {fl:g} mm. Skaftet "
+                f"({tool.shank_d():g} mm) är tjockare än skäret och kommer att gnida mot väggarna.")
+        if n_noclear:
+            tp.warnings.append(f"Skaftfrigång: på {n_noclear} kontur(er) fick det bredare spåret "
+                               "inte plats (för nära en annan del eller för litet hål).")
+        tp.shank_noted = True
     if n_nolead:
         tp.warnings.append(f"Mjuk in- och utkörning fick inte plats på {n_nolead} kontur(er): "
                            "där går fräsen ner som vanligt.")
+
+
+def _shank_clearance(op, b: PathBuilder, pts, guard, part_polys, r, relief, depth, stepdown) -> bool:
+    """Fräs ett extra varv ``relief`` mm längre ut på spillsidan, ner till
+    ``depth``, så att skaftet får plats i spåret. False = fick inte plats."""
+    outside, keep, p = guard
+    off = p.buffer(relief if outside else -relief, join_style="round", quad_segs=16)
+    rings = [q for q in polygons_of(off) if q.length > 1e-3]
+    if not rings:
+        return False
+    swept = unary_union([LineString(q.exterior.coords).buffer(r, quad_segs=8) for q in rings])
+    if outside:
+        if swept.intersects(keep):
+            return False
+    else:
+        if not keep.buffer(1e-3).contains(swept):
+            return False
+        if any(q.area < keep.area - 1e-6 and keep.contains(q) and swept.intersects(q)
+               for q in part_polys):
+            return False
+    ccw = LinearRingCCW(pts)
+    levels = depth_levels(op.start_depth, depth, stepdown)
+    for q in rings:
+        ring = ring_coords(q.exterior)
+        if q.exterior.is_ccw != ccw:
+            ring = ring[::-1]
+        ring = start_at_nearest(ring, b.x, b.y)
+        b.rapid_xy(*ring[0])
+        cleared = -op.start_depth
+        for z in levels:
+            if op.ramp and len(ring) > 2:
+                from .strategies import ramp_along
+                b.plunge(cleared, cleared)
+                ramp_along(b, ring, cleared, z, op.ramp_angle)
+            else:
+                b.plunge(z, cleared)
+            for x, y in ring[1:]:
+                b.feed_to(float(x), float(y), z)
+            cleared = z
+        b.retract()
+    return True
+
+
+def LinearRingCCW(pts) -> bool:
+    """Går punkterna moturs (positiv area)?"""
+    a = np.asarray(pts, float)[:, :2]
+    x, y = a[:, 0], a[:, 1]
+    return float(np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y)) > 0
 
 
 def _profile_lead(op, b: PathBuilder, ring, arc_in, arc_out, levels, tab_top, tabs):
@@ -1056,6 +1185,7 @@ def _drill(op, tool, shapes, b: PathBuilder, tp, stepdown=0.5, stepover=1.0):
     from .strategies import helix_hole
     points = []
     big = []
+    small = []
     for s in shapes:
         if s.circle:
             cx, cy, cr = s.circle
@@ -1063,9 +1193,14 @@ def _drill(op, tool, shapes, b: PathBuilder, tp, stepdown=0.5, stepover=1.0):
                 big.append(s)
             else:
                 points.append((cx, cy))
+                if cr * 2 < tool.diameter * 0.95:
+                    small.append(cr * 2)
         elif s.closed:
             x0, y0, x1, y1 = s.bounds()
             points.append(((x0 + x1) / 2, (y0 + y1) / 2))
+    if small:
+        tp.warnings.append(f"{len(small)} hål är mindre än fräsen (minsta {min(small):g} mm): "
+                           f"de blir {tool.diameter:g} mm. Välj en mindre fräs för dem.")
     # Små och stora hål i en gemensam kortaste ordning (förr alla små hål
     # först och sedan de stora, så fräsen åkte över materialet två gånger)
     bottom = -op.depth
@@ -1415,7 +1550,7 @@ def generate_all(project: Project, drawing: Drawing, library, model=None) -> lis
             continue
         tp = generate(op, tool, drawing, project, model,
                       start=chain_start([t for t in result if t is not dw], op, tool))
-        check_tool_reach(tp)
+        check_tool_reach(tp, library)
         clamps.check(tp, project)
         result.append(tp)
     protect_tabs(result)
@@ -1473,8 +1608,26 @@ def _generate_rotary(project: Project, drawing, library, model) -> list[Toolpath
     return out
 
 
-def check_tool_reach(tp: Toolpath) -> None:
-    """Varna om banan går djupare än fräsens skärlängd eller utstick."""
+def check_tool_reach(tp: Toolpath, library=None) -> None:
+    """Varna om banan går djupare än fräsens skärlängd eller utstick.
+    ``library``: nämn en fräs i biblioteket som når hela djupet."""
+    n0 = len(tp.warnings)
+    _check_tool_reach(tp)
+    if library is None or (len(tp.warnings) == n0 and not tp.shank_noted):
+        return
+    from .tools import reach, reaching_tool, FLAT, BALL
+    cuts = [m.z for m in tp.moves if m.kind != RAPID]
+    if not cuts:
+        return
+    deepest = -min(cuts)
+    types = (tp.tool.type,) if tp.tool.type != FLAT else (FLAT,)
+    alt = reaching_tool(getattr(library, "tools", []), None, deepest, types)
+    if alt is not None and alt.id != tp.tool.id:
+        tp.warnings.append(f"I verktygsbiblioteket når {alt.name} ({reach(alt):g} mm skär) hela "
+                           f"djupet: välj den i bearbetningen.")
+
+
+def _check_tool_reach(tp: Toolpath) -> None:
     t = tp.tool
     cuts = [m.z for m in tp.moves if m.kind != RAPID]
     if not cuts:
@@ -1487,6 +1640,8 @@ def check_tool_reach(tp: Toolpath) -> None:
         tp.warnings.append(f"Djupet {deepest:.1f} mm är för stort för {t.name}: spännhylsan "
                            f"kommer ner i materialet (utstick {so:g} mm). Dra ut fräsen mer "
                            "eller fräs grundare.")
+    elif deepest > fl + 0.01 and tp.shank_noted:
+        pass                            # profilen har redan förklarat (skaftfrigång)
     elif deepest > fl + 0.01:
         if t.shank_d() > t.diameter + 0.01 or t.type == VBIT:
             tp.warnings.append(f"Djupet {deepest:.1f} mm är större än skärlängden {fl:g} mm. "

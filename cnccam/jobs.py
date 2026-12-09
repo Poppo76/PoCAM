@@ -138,7 +138,7 @@ def compute(snap: Snapshot) -> Result:
                 tp = generate(op, tool, drawing, project, model,
                               start=chain_start([t for t in toolpaths
                                                  if not getattr(t, "dowel", False)], op, tool))
-                check_tool_reach(tp)
+                check_tool_reach(tp, library)
                 clamps.check(tp, project)
             except progress.Cancelled:
                 raise
