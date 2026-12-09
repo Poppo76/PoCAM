@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QGr
                                QVBoxLayout, QWidget, QScrollArea)
 
 from ..gcodeimport import grbl_parts, parse
+from ..i18n import tr
 from ..project import PROFILE, Operation, Stock
 from ..toolpath import RAPID, Move, Toolpath
 from ..tools import Tool
@@ -193,13 +194,14 @@ class GcodeWindow(QDialog):
         secs = sum(tp.estimate_seconds(m.rapid_rate, m.accel, m.limits()) for tp in tps)
         b = self.parsed.bounds()
         lines = [f"<b>{self.path.name}</b>", f"{self.parsed.lines} rader G-kod"]
+        # (Varje rad översätts för sig: tr() nedan)
         if b:
             lines.append(f"Banorna: X {b[0]:.1f} till {b[3]:.1f}, Y {b[1]:.1f} till {b[4]:.1f}, "
                          f"djupast Z {b[2]:.2f} mm")
             lines.append(f"Storlek {b[3] - b[0]:.1f} × {b[4] - b[1]:.1f} mm")
         if self.parsed.inch:
             lines.append("Filen är i tum (G20). Allt visas i mm.")
-        lines.append(f"Beräknad körtid: cirka {_fmt_time(secs)}")
+        lines.append(tr("Beräknad körtid: cirka {0}").replace("{0}", tr(_fmt_time(secs))))
         if len(self.parts) > 1:
             lines.append(f"{len(self.parts)} verktyg: skickas som {len(self.parts)} jobb, "
                          "med verktygsbyte och Z-mätning emellan.")
@@ -207,10 +209,10 @@ class GcodeWindow(QDialog):
         if b and (b[3] - b[0] > mx or b[4] - b[1] > my):
             lines.append(f"<span style='color:#c62828'>Banorna är större än maskinens "
                          f"arbetsområde ({mx:g} × {my:g} mm).</span>")
-        self.info.setText("<br>".join(lines))
+        self.info.setText("<br>".join(tr(x) for x in lines))
         w = list(self.parsed.warnings) + [n for n in self.notes
                                           if "borrcykler skrevs" not in n]
-        self.warn.setText("<br>".join("⚠ " + x for x in w))
+        self.warn.setText("<br>".join("⚠ " + tr(x) for x in w))
         self.warn.setVisible(bool(w))
         self.stock = st
         self.tps = tps

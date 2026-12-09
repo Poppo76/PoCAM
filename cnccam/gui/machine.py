@@ -665,11 +665,13 @@ class MachineWindow(QDialog):
         if not ok:
             return
         new_text, desc = resume_text(text, line)
+        from ..i18n import tr
         r = QMessageBox.question(
             self, "Starta från rad",
-            f"{desc}<ul><li>Är X, Y och Z nollställda som när jobbet startade?</li>"
-            "<li>Sitter rätt fräs i?</li>"
-            "<li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?")
+            "<br>".join(tr(d) for d in desc) +
+            tr("<ul><li>Är X, Y och Z nollställda som när jobbet startade?</li>"
+               "<li>Sitter rätt fräs i?</li>"
+               "<li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?"))
         if r != QMessageBox.Yes:
             return
         self.job_index = i

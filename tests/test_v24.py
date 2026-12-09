@@ -258,6 +258,7 @@ def test_resume_from_line():
     from cnccam.grblsim import GrblSim
     from cnccam.sender import Program, resume_text
     text, desc = resume_text(RESUME, 8)              # G1 Y10
+    desc = " ".join(desc)
     lines = text.splitlines()
     assert "rad 8" in desc and "M3 S10000" in desc
     k = lines.index("G1 Y10")
@@ -271,6 +272,7 @@ def test_resume_from_line():
         assert sim._gcode(ln) == 0, ln
     # Spindeln var av före rad 12: inget M3
     text2, desc2 = resume_text(RESUME, 12)
+    desc2 = " ".join(desc2)
     assert "AV" in desc2 and not any(l.split()[0] == "M3" for l in text2.splitlines() if l.strip())
 
 

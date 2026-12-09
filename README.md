@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.3
+# POcam 2.4
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,42 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.4 (ångra, färdig G-kod, ändra under körning och finare 3D-finish):
+- **Ångra och gör om** (*Redigera › Ångra*, **Ctrl+Z**, och *Gör om*, **Ctrl+Y** eller
+  Ctrl+Shift+Z). Allt som sparas i projektet går att ångra: bearbetningar och deras värden,
+  texter och ritade figurer, flyttningar och vridningar, material, nollpunkt, spännjärn,
+  flikar och 3D-modellens läge. Upp till 100 steg. Historiken börjar om när en ny fil eller
+  ett projekt öppnas.
+- **Öppna färdig G-kod** (*Arkiv › Öppna G-kod*, **Ctrl+Shift+O**, eller Öppna med en
+  `.nc`/`.gcode`/`.ngc`/`.tap`-fil) från POcam eller andra program (Fusion 360, Estlcam,
+  Carbide Create, Easel, FreeCAD …). Ett eget fönster visar storlek, djup, körtid och
+  verktyg, och simulerar fräsningen i 3D. Bågar (G2/G3 med I/J eller R, även spiraler), tum
+  (G20), relativa koordinater (G91) och borrcykler (G81, G82, G83, G73) förstås. Välj vilken
+  fräs i biblioteket som motsvarar T1, T2 … (gissas från filens kommentarer, t.ex.
+  `(T1 D=3.175)`), och om filens Z0 är materialets ovansida eller undersida.
+- **Skicka färdig G-kod till GRBL**: knappen *Skicka till maskinen* gör om filen så att GRBL
+  1.1 kan köra den. Borrcykler skrivs som vanliga G0/G1, koder som GRBL saknar (G43, G64,
+  G40 …) tas bort, och filen delas vid varje verktygsbyte (M6) i ett jobb per verktyg, med
+  säker höjd och spindelstart först i varje del. Mellan jobben byter du fräs och mäter Z
+  som vanligt. *Spara för GRBL* sparar de omgjorda filerna.
+- **Ändra matning, varvtal och snabbrörelser under körning** (Skicka › *Under körning*):
+  matning och varvtal −10, −1, +1, +10 % eller tillbaka till 100 %, snabbrörelser 25, 50
+  eller 100 %. Det skickas direkt till GRBL (overrides i GRBL 1.1) och gäller bara den
+  körningen. Aktuella procent visas, i orange när de inte är 100 %.
+- **Starta från rad** (Skicka): fortsätt ett avbrutet jobb efter stopp, larm, nödstopp,
+  bruten fräs eller en USB-kabel som lossnat. Programmet kommer ihåg ungefär var det var
+  (lite före, eftersom GRBL har ett 15-tal rader i kö) och föreslår den raden. Före raden
+  skrivs läget som gällde där (mm/tum, absolut/relativ, matning, spindel och varvtal), fräsen
+  åker upp till säker höjd, till rätt X och Y och går ner med matning.
+- **Penselbana** (3D finfräsning, Riktning *Penselbana*): fräsen följer inre hörn och dalar,
+  där den nuddar två ytor samtidigt och vanliga linjer lämnar en kam. Lägg den efter en
+  vanlig finfräsning, gärna med samma eller en mindre kulfräs.
+- **Jämn yta** (3D finfräsning, Riktning *Jämn yta*): som *Linjer + höjdkurvor*, men
+  sluttningar som lutar i Y-led (där linjerna längs X hamnar längre isär längs ytan) får
+  också linjer längs Y. Kammarna på sluttningarna blir ca en tredjedel lägre.
+- **Låtsas-CNC:n** förstår fler koder som GRBL har (G20, G28, G80, G92 m.fl.), bågar med R
+  och overrides (matning, varvtal, snabbrörelser).
 
 Nytt i 2.3.12 (kortare och snabbare banor):
 - **Fickor fräses en gren i taget.** När en ficka delar sig (runt öar, i en hantel- eller

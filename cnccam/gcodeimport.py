@@ -520,9 +520,13 @@ def grbl_parts(text: str, split: bool = True) -> tuple[list[GrblPart], list[str]
     if changed.get("cycle"):
         notes.append(f"{changed['cycle']} borrcykler skrevs ut som G0/G1.")
     if changed.get("m6"):
-        notes.append(f"{changed['m6']} verktygsbyten (M6): filen delas i en del per verktyg."
-                     if split else
-                     f"{changed['m6']} verktygsbyten (M6) blev pauser (M0) med text.")
+        n6 = changed["m6"]
+        if split:
+            notes.append("1 verktygsbyte (M6): filen delas i en del per verktyg." if n6 == 1 else
+                         f"{n6} verktygsbyten (M6): filen delas i en del per verktyg.")
+        else:
+            notes.append("1 verktygsbyte (M6) blev en paus (M0) med text." if n6 == 1 else
+                         f"{n6} verktygsbyten (M6) blev pauser (M0) med text.")
     if changed.get("skip"):
         notes.append(f"{changed['skip']} rader hade koder som GRBL inte har (t.ex. G43, G64); "
                      "de togs bort.")

@@ -632,7 +632,7 @@ def resume_text(text: str, line_no: int, safe_z: float | None = None) -> tuple[s
     """G-kod som startar på filens rad ``line_no`` (1 = första raden), t.ex.
     efter ett avbrott. Läget före raden (mm/tum, absolut/relativ, matning,
     spindel) skrivs först, sedan åker fräsen på säker höjd till där den var och
-    går ner med matning. Returnerar (text, beskrivning)."""
+    går ner med matning. Returnerar (text, beskrivning som en lista meningar)."""
     from .gcodeimport import _gnum, _rapid_height, _strip, _words
     lines = text.splitlines()
     line_no = max(1, min(line_no, len(lines)))
@@ -713,10 +713,10 @@ def resume_text(text: str, line_no: int, safe_z: float | None = None) -> tuple[s
         head.append("G91")
     if motion in ("0", "1"):
         head.append(f"G{motion}")
-    desc = (f"Börjar på rad {line_no}: {lines[line_no - 1].strip()}. Fräsen åker först upp "
-            f"till Z {f(safe_z)}, till X {f(pos['X'])} Y {f(pos['Y'])}"
-            + (f" och ner till Z {f(z)}" if z is not None and z < safe_z else "")
-            + (f", spindeln startas ({spindle} S{f(rpm)})" if spindle else
-               ", spindeln är AV på den raden")
-            + ".")
+    desc = [f"Börjar på rad {line_no}: {lines[line_no - 1].strip()}",
+            f"Fräsen åker först upp till Z {f(safe_z)} och sedan till X {f(pos['X'])} Y {f(pos['Y'])}."]
+    if z is not None and z < safe_z:
+        desc.append(f"Sedan går den ner till Z {f(z)} med matning.")
+    desc.append(f"Spindeln startas ({spindle} S{f(rpm)})." if spindle else
+                "Spindeln är AV på den raden.")
     return "\n".join(head + lines[line_no - 1:]) + "\n", desc
