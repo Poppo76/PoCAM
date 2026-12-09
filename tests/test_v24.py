@@ -307,3 +307,78 @@ def test_machine_window_override_and_from_line(win):
     assert 1 <= mw.file_line() <= len((RESUME * 4).splitlines())
     mw.shutdown()
     mw.deleteLater()
+
+
+# ------------------------------------------------------------- 3D-finish
+def _shape(kind):
+    import math
+    import numpy as np
+    from cnccam.model3d import Grid
+    g = Grid(40, 40, 0.1)
+    X, Y = np.meshgrid(g.xs, g.ys)
+    if kind == "valley":       # dal längs X med 35° sidor
+        H = np.minimum(0, -4 + np.abs(Y - 12) * math.tan(math.radians(35)))
+    else:                      # ås längs X med 25° sidor
+        H = np.maximum(np.minimum(0, -6 + (8 - np.abs(Y - 20)) * math.tan(math.radians(25))), -6)
+    return g, H
+
+
+def _sample(C, g, x, y):
+    import numpy as np
+    i = int(np.clip(round(x / g.dx), 0, g.nx - 1))
+    j = int(np.clip(round(y / g.dy), 0, g.ny - 1))
+    return C[j, i]
+
+
+def test_pencil_follows_valley_and_never_gouges():
+    from cnccam.project import FINISH3D, Operation, Project
+    from cnccam.toolpath import RAPID
+    from cnccam.toolpath3d import crease_mask, finishing, tool_contact_map
+    from cnccam.tools import BALL, Tool
+    g, H = _shape("valley")
+    t = Tool("b2", BALL, 2.0)
+    C = tool_contact_map(H, g, t)
+    m = crease_mask(H, C, g, t)
+    import numpy as np
+    ys = np.nonzero(m)[0] * g.dy
+    assert m.any() and np.all(np.abs(ys - 12) < 0.3)       # bara dalens botten
+    op = Operation(FINISH3D, t.id, depth=8, direction="p", boundary="stock")
+    tp = finishing(H, g, t, op, Project().machine)
+    cuts = [mv for mv in tp.moves if mv.kind != RAPID]
+    assert cuts and not tp.warnings
+    assert all(abs(mv.y - 12) < 0.3 for mv in cuts)
+    span = max(mv.x for mv in cuts) - min(mv.x for mv in cuts)
+    assert span > 35                                         # hela dalen
+    assert all(mv.z >= _sample(C, g, mv.x, mv.y) - 1e-6 for mv in cuts)
+    # Ingen dal: inga banor, en förklaring
+    tp2 = finishing(np.zeros_like(H) - 1, g, t, op, Project().machine)
+    assert not tp2.moves and tp2.warnings
+
+
+def test_even_surface_adds_cross_lines_on_slopes():
+    import numpy as np
+    from cnccam.project import FINISH3D, Operation, Project, Stock
+    from cnccam.simulation import simulate
+    from cnccam.toolpath import RAPID
+    from cnccam.toolpath3d import finishing
+    from cnccam.tools import BALL, Tool
+    g, H = _shape("ridge")
+    t = Tool("b3", BALL, 3.0, stepover=0.15)
+    p = Project(stock=Stock(40, 40, 8))
+    out = {}
+    for d in ("xw", "xs"):
+        op = Operation(FINISH3D, t.id, depth=8, direction=d, boundary="stock")
+        tp = finishing(H, g, t, op, p.machine)
+        hm = simulate([tp], p.stock, resolution=0.1)
+        Hs = H[:hm.ny, :hm.nx]
+        diff = hm.z[:Hs.shape[0], :Hs.shape[1]] - Hs
+        gy = np.abs(np.gradient(Hs, 0.1, axis=0))
+        slope = (gy > 0.3) & (gy < 0.6)
+        out[d] = (tp, float(np.percentile(diff[slope], 99)), float(diff.min()))
+    tp_xs = out["xs"][0]
+    # Linjer längs Y finns, och bara på sluttningarna
+    along_y = [(a, b) for a, b in zip(tp_xs.moves, tp_xs.moves[1:])
+               if b.kind != RAPID and abs(b.x - a.x) < 1e-6 and abs(b.y - a.y) > 0.05]
+    assert along_y
+    assert out["xs"][1] < out["xw"][1] * 0.85                # lägre kammar på sluttningarna
+    assert out["xs"][2] > -0.05                              # skär inte in i ytan

@@ -72,8 +72,19 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
         if zone is not None:
             C = np.where(zone, C, np.maximum(C, 0.0))
     direction = getattr(op, "direction", "x") or "x"
+    if direction == "p":
+        tp.moves = pencil_finish(H, C_full, grid, tool, op, machine, zone)
+        if not tp.moves:
+            tp.warnings.append("Penselbanan hittade inga inre hörn eller dalar som "
+                               f"{tool.name} inte når med vanliga linjer.")
+        return tp
     moves = []
     steep = None
+    if direction == "xs":
+        direction = "xw"
+        cross = True
+    else:
+        cross = False
     if direction in ("xw", "w"):
         # Branta delar räknas på den riktiga ytan (inte på kanten av fräsområdet)
         # Alla branta partier (även de som linjerna går rakt upp och ner för: där
@@ -96,6 +107,20 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
     if direction in ("xw", "w"):
         moves += waterline_finish(C_full, grid, tool, op, machine, steep,
                                   start=moves[-1] if moves else None)
+    if cross:
+        # Jämn yta: linjer längs X lämnar högre kammar på sluttningar som lutar
+        # i Y-led (avståndet längs ytan blir sidsteget / cos(lutningen)). Där
+        # går en andra omgång linjer längs Y, så att kammarna blir lika låga.
+        need = slope_cross_mask(C_full, grid, tool, steep_raw)
+        if zone is not None:
+            need &= zone
+        if need.any():
+            mv = _raster_finish(C.T, grid.ys, grid.xs, grid.dx, tool, op, machine,
+                                levels=False, skip=~need.T,
+                                outside=None if zone is None else ~zone.T, C_true=C_full.T)
+            for m in mv:
+                m.x, m.y = m.y, m.x
+            moves += mv
     if direction in ("y", "xy"):
         # Samma sak med X och Y ombytta. Korsvis: andra riktningen i en passage.
         mv = _raster_finish(C.T, grid.ys, grid.xs, grid.dx, tool, op, machine,
@@ -255,6 +280,167 @@ def waterline_finish(C, grid: Grid, tool: Tool, op, machine, mask=None, start=No
                 b.plunge(z, 0.0)
             for x, y in p[1:]:
                 b.feed_to(float(x), float(y), z)
+    b.retract(full=True)
+    return b.moves
+
+
+CROSS_DEG = 12.0     # sluttningar brantare än så (i Y-led) får linjer längs Y också
+
+
+def slope_cross_mask(C, grid: Grid, tool: Tool, steep=None, deg: float = CROSS_DEG):
+    """Var linjer längs X lämnar för höga kammar: ytan lutar mer än ``deg``
+    grader i Y-led och mer i Y än i X. Branta väggar (``steep``) tas av
+    höjdkurvorna och räknas inte."""
+    gy, gx = np.gradient(C, grid.dy, grid.dx)
+    m = (np.abs(gy) > math.tan(math.radians(deg))) & (np.abs(gy) > np.abs(gx))
+    if steep is not None:
+        m &= ~steep
+    m &= C < -0.02                    # bara där det finns något att fräsa
+    # Bort med enstaka rutor, lite marginal runt resten
+    m = ndimage.binary_opening(m, iterations=1)
+    k = max(1, int(round(tool.diameter * 0.5 / min(grid.dx, grid.dy))))
+    return ndimage.binary_dilation(m, iterations=k)
+
+
+# ------------------------------------------------------------------ penselbana
+def crease_mask(H, C, grid: Grid, tool: Tool, zone=None) -> np.ndarray:
+    """Inre hörn och dalar: där fräsen nuddar två ytor samtidigt.
+
+    Där har kontaktkartan C en skarp dal (stor krökning uppåt) och fräsens
+    spets kommer inte ner till modellen (C ovanför H). Vanliga linjer och
+    höjdkurvor lämnar en kam just där, som penselbanan tar bort."""
+    d = min(grid.dx, grid.dy)
+    gy, gx = np.gradient(C, grid.dy, grid.dx)
+    gyy, gyx = np.gradient(gy, grid.dy, grid.dx)
+    gxy, gxx = np.gradient(gx, grid.dy, grid.dx)
+    # Största egenvärdet av Hessianen (krökning i den mest krökta riktningen)
+    tr = gxx + gyy
+    det = gxx * gyy - 0.25 * (gxy + gyx) ** 2
+    lam = tr / 2 + np.sqrt(np.maximum(tr * tr / 4 - det, 0.0))
+    # En knäck i C på minst ca 25° mellan två rutor
+    m = lam > math.tan(math.radians(25)) / d
+    m &= (C - H) > 0.01               # fräsen når inte ner: ett hörn
+    m &= C < -0.05                    # inte på materialets ovansida
+    if zone is not None:
+        m &= zone
+    return m
+
+
+def _thin(mask: np.ndarray) -> np.ndarray:
+    """Zhang–Suen-förtunning: en pixel bred mittlinje av masken."""
+    img = np.pad(mask.astype(np.uint8), 1)
+    changed = True
+    while changed:
+        changed = False
+        for step in (0, 1):
+            P = img
+            p2, p3, p4 = P[:-2, 1:-1], P[:-2, 2:], P[1:-1, 2:]
+            p5, p6, p7 = P[2:, 2:], P[2:, 1:-1], P[2:, :-2]
+            p8, p9 = P[1:-1, :-2], P[:-2, :-2]
+            c = P[1:-1, 1:-1]
+            nb = [p2, p3, p4, p5, p6, p7, p8, p9]
+            B = sum(n.astype(int) for n in nb)
+            seq = nb + [p2]
+            A = sum(((seq[i] == 0) & (seq[i + 1] == 1)).astype(int) for i in range(8))
+            if step == 0:
+                cond = (p2 * p4 * p6 == 0) & (p4 * p6 * p8 == 0)
+            else:
+                cond = (p2 * p4 * p8 == 0) & (p2 * p6 * p8 == 0)
+            rm = (c == 1) & (B >= 2) & (B <= 6) & (A == 1) & cond
+            if rm.any():
+                img[1:-1, 1:-1][rm] = 0
+                changed = True
+    return img[1:-1, 1:-1].astype(bool)
+
+
+_NB = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+
+
+def _trace(skel: np.ndarray) -> list[list[tuple[int, int]]]:
+    """Mittlinjen som linjer (listor av (rad, kolumn)), från ändpunkter och korsningar."""
+    pts = set(zip(*np.nonzero(skel)))
+
+    def nbrs(p):
+        return [(p[0] + a, p[1] + b) for a, b in _NB if (p[0] + a, p[1] + b) in pts]
+
+    deg = {p: len(nbrs(p)) for p in pts}
+    used_edges = set()
+    lines = []
+
+    def walk(a, b):
+        line = [a, b]
+        used_edges.add(frozenset((a, b)))
+        prev, cur = a, b
+        while deg[cur] == 2:
+            nxt = [q for q in nbrs(cur) if q != prev and frozenset((cur, q)) not in used_edges]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+            used_edges.add(frozenset((prev, cur)))
+            line.append(cur)
+        return line
+
+    starts = [p for p in pts if deg[p] != 2]
+    for p in sorted(starts):
+        for q in nbrs(p):
+            if frozenset((p, q)) not in used_edges:
+                lines.append(walk(p, q))
+    # Slutna slingor (bara punkter med två grannar)
+    for p in sorted(pts):
+        for q in nbrs(p):
+            if frozenset((p, q)) not in used_edges:
+                lines.append(walk(p, q))
+    return lines
+
+
+def pencil_finish(H, C, grid: Grid, tool: Tool, op, machine, zone=None) -> list:
+    """Penselbana: fräsen följer inre hörn och dalar, där den nuddar två ytor.
+
+    Görs efter en vanlig finfräsning (gärna med samma eller en mindre kulfräs).
+    Fräsen går på kontaktkartan C, så den skär aldrig in i modellen."""
+    feed = op.feed or tool.feed
+    plunge = op.plunge or tool.plunge
+    m = crease_mask(H, C, grid, tool, zone)
+    if not m.any():
+        return []
+    m = ndimage.binary_closing(m, iterations=1)
+    skel = _thin(m)
+    min_len = max(tool.diameter, 1.0)
+    polys = []
+    for line in _trace(skel):
+        p = np.array([(grid.xs[j], grid.ys[i], C[i, j]) for i, j in line], float)
+        if len(p) < 2 or np.sum(np.hypot(*np.diff(p[:, :2], axis=0).T)) < min_len:
+            continue
+        polys.append(p)
+    b = PathBuilder(machine, feed, plunge)
+    b.bounds = (0.0, 0.0, float(grid.xs[-1]), float(grid.ys[-1]))
+    while polys:
+        best, d_best, rev = 0, math.inf, False
+        for i, p in enumerate(polys):
+            for r, q in ((False, p[0]), (True, p[-1])):
+                dd = math.hypot(q[0] - b.x, q[1] - b.y)
+                if dd < d_best:
+                    best, d_best, rev = i, dd, r
+        p = polys.pop(best)
+        if rev:
+            p = p[::-1]
+        # Färre punkter: högst 0,005 mm från linjen i 3D
+        from shapely.geometry import LineString
+        q = np.asarray(LineString(p).simplify(0.005, preserve_topology=False).coords)
+        if q.shape[1] < 3:
+            q = p
+        sx, sy, sz = (float(v) for v in q[0])
+        link = _link_height(C, grid, (b.x, b.y), (sx, sy))
+        if b.z < machine.safe_z - 1e-6 and d_best <= 2 * tool.diameter and \
+                link <= max(b.z, sz) + 1e-6:
+            b.feed_to(sx, sy, max(b.z, sz))
+            b.feed_to(sx, sy, sz)
+        else:
+            b.rapid_xy(sx, sy)
+            b.plunge(sz, 0.0)
+        for x, y, z in q[1:]:
+            b.feed_to(float(x), float(y), float(z))
+        progress.step(1 - len(polys) / max(len(polys) + 1, 1))
     b.retract(full=True)
     return b.moves
 
