@@ -271,7 +271,7 @@ def test_resume_from_line():
         assert sim._gcode(ln) == 0, ln
     # Spindeln var av före rad 12: inget M3
     text2, desc2 = resume_text(RESUME, 12)
-    assert "AV" in desc2 and not any(l.startswith("M3") for l in text2.splitlines())
+    assert "AV" in desc2 and not any(l.split()[0] == "M3" for l in text2.splitlines() if l.strip())
 
 
 def test_resume_relative_mode():
