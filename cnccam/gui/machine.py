@@ -13,11 +13,12 @@ from PySide6.QtCore import Qt, QTimer, QSettings, Signal
 from .. import crashlog
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QComboBox, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QInputDialog,
                                QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
                                QVBoxLayout, QWidget, QSizePolicy)
 
 from ..gcode import build_jobs
-from ..sender import (GrblSender, Program, touch_plate_commands, zero_commands,
+from ..sender import (GrblSender, Program, touch_plate_commands, zero_commands, resume_text,
                       edge_zero_command, center_zero_command, move_description, homing_info,
                       ZeroGuard)
 from ..project import ORIGIN_XY_NAMES
@@ -51,6 +52,9 @@ class MachineWindow(QDialog):
         self.mode = None            # None, "job", "probe"
         self.started = 0.0
         self.probe_grid = None
+        self.run_text = ""          # G-koden som körs (för Starta från rad)
+        self.run_offset = 0         # programrad -> filens rad (när jobbet startats mitt i)
+        self.stopped_at = None      # filens rad där förra körningen avbröts
 
         lay = QVBoxLayout(self)
         lay.addLayout(self._build_connection())
@@ -62,6 +66,7 @@ class MachineWindow(QDialog):
         left.addStretch(1)
         right = QVBoxLayout()
         right.addWidget(self._build_job())
+        right.addWidget(self._build_override())
         right.addWidget(self._build_probe())
         right.addWidget(self._build_console(), 1)
         mid.addLayout(left, 0)
@@ -252,6 +257,63 @@ class MachineWindow(QDialog):
         for b in (self.b_start, self.b_pause, self.b_resume, self.b_stop):
             row.addWidget(b)
         v.addLayout(row)
+        row = QHBoxLayout()
+        self.b_from_line = QPushButton("Starta från rad …")
+        self.b_from_line.setToolTip("Fortsätt ett avbrutet jobb (stopp, larm, strömavbrott, "
+                                    "bruten fräs) från en viss rad i G-koden")
+        self.b_from_line.clicked.connect(self.start_from_line)
+        row.addWidget(self.b_from_line)
+        row.addStretch(1)
+        v.addLayout(row)
+        return g
+
+    def _build_override(self):
+        """Ändra matning, snabbrörelser och varvtal medan jobbet körs (GRBL 1.1)."""
+        g = QGroupBox("Under körning")
+        grid = QGridLayout(g)
+        grid.setContentsMargins(8, 6, 8, 6)
+        self.ov_labels = {}
+        self.ov_buttons = []
+
+        def small(text, tip, slot):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setMinimumWidth(44)
+            b.clicked.connect(slot)
+            self.ov_buttons.append(b)
+            return b
+
+        for r, (key, name, fn) in enumerate((("feed", "Matning", self.sender.feed_override),
+                                             ("spindle", "Varvtal", self.sender.spindle_override))):
+            grid.addWidget(QLabel(name), r, 0)
+            for c, step in enumerate((-10, -1)):
+                grid.addWidget(small(f"{step:+d} %", f"{name} {step:+d} %",
+                                     lambda _=False, f=fn, s=step: f(s)), r, 1 + c)
+            lab = QLabel("100 %")
+            lab.setMinimumWidth(56)
+            lab.setAlignment(Qt.AlignCenter)
+            lab.setStyleSheet("font-weight:bold")
+            self.ov_labels[key] = lab
+            grid.addWidget(lab, r, 3)
+            for c, step in enumerate((1, 10)):
+                grid.addWidget(small(f"{step:+d} %", f"{name} {step:+d} %",
+                                     lambda _=False, f=fn, s=step: f(s)), r, 4 + c)
+            grid.addWidget(small("100 %", f"{name} tillbaka till det som står i G-koden",
+                                 lambda _=False, f=fn: f(0)), r, 6)
+        grid.addWidget(QLabel("Snabbrörelser"), 2, 0)
+        for c, pct in enumerate((25, 50, 100)):
+            grid.addWidget(small(f"{pct} %", f"Snabbrörelser (G0) {pct} % av full fart",
+                                 lambda _=False, p=pct: self.sender.rapid_override(p)), 2, 1 + c)
+        lab = QLabel("100 %")
+        lab.setAlignment(Qt.AlignCenter)
+        lab.setStyleSheet("font-weight:bold")
+        self.ov_labels["rapid"] = lab
+        grid.addWidget(lab, 2, 4, 1, 2)
+        hint = QLabel("Låter fräsen illa eller går för hårt: sänk matningen. Gäller bara den här "
+                      "körningen, G-koden ändras inte.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color:{col('muted')}")
+        grid.addWidget(hint, 3, 0, 1, 7)
         return g
 
     def _build_probe(self):
@@ -491,7 +553,19 @@ class MachineWindow(QDialog):
         self._append(f"== Mäter Z med touch plate ({self.plate.value():g} mm)")
 
     # ------------------------------------------------------------ jobb
+    def load_external(self, jobs, name: str):
+        """Färdig G-kod från en fil: jobben är [(sökväg, text, [Toolpath])]."""
+        self.external = name
+        self.jobs = list(jobs)
+        self.job_combo.clear()
+        for i, (p, text, tps) in enumerate(self.jobs, 1):
+            tools = ", ".join(dict.fromkeys(tp.tool.name for tp in tps))
+            self.job_combo.addItem(f"{i}. {p.name} – {tools}")
+        self.job_index = 0
+        self._update_buttons()
+
     def load_jobs(self):
+        self.external = None
         name = "jobb"
         if self.main.project_path:
             name = self.main.project_path.stem
@@ -520,16 +594,26 @@ class MachineWindow(QDialog):
         p, text, tps = self.jobs[i]
         tools = ", ".join(dict.fromkeys(tp.tool.name for tp in tps))
         s = self.main.project.stock
+        if getattr(self, "external", None):
+            stock_q = ("<li>Är materialet ordentligt fast?</li>"
+                       "<li>Är nollpunkten satt där filen har sin X0 Y0 Z0?</li>")
+        else:
+            stock_q = (f"<li>Är materialet ({s.width:g} × {s.height:g} × {s.thickness:g} mm) "
+                       f"ordentligt fast?</li><li>Är nollpunkten satt ({s.origin_text()})?</li>")
         r = QMessageBox.question(
             self, "Starta jobbet",
-            f"<b>{p.name}</b><br>Fräs: <b>{tools}</b><ul>"
-            f"<li>Är materialet ({s.width:g} × {s.height:g} × {s.thickness:g} mm) ordentligt fast?</li>"
-            f"<li>Är nollpunkten satt ({s.origin_text()})?</li>"
+            f"<b>{p.name}</b><br>Fräs: <b>{tools}</b><ul>{stock_q}"
             "<li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?")
         if r != QMessageBox.Yes:
             return
         self.job_index = i
-        self.program = Program.from_text(text, p.name)
+        self._run_program(text, p.name, tps)
+
+    def _run_program(self, text: str, name: str, tps, offset: int = 0, run_text: str | None = None):
+        self.run_text = run_text if run_text is not None else text
+        self.run_offset = offset
+        self.stopped_at = None
+        self.program = Program.from_text(text, name)
         self.progress.setRange(0, len(self.program.lines))
         self.progress.setValue(0)
         m = self.main.project.machine
@@ -538,8 +622,62 @@ class MachineWindow(QDialog):
         self.mode = "job"
         self._notice("")
         self.sender.start(self.program)
-        self._append(f"== Startar {p.name} ({len(self.program.lines)} rader)")
+        self._append(f"== Startar {name} ({len(self.program.lines)} rader)")
         self._update_buttons()
+
+    def file_line(self) -> int | None:
+        """Raden i filen där körningen är nu (en bit bakåt: GRBL har ett 15-tal
+        rader i sin kö som kanske inte hunnit köras)."""
+        pr_ = getattr(self.sender, "program", None)
+        if pr_ is None or not pr_.lines:
+            return None
+        k = max(0, min(len(pr_.lines) - 1, self.sender.acked - 1 - 16))
+        return pr_.source_index[k] + 1 + self.run_offset
+
+    def _remember_stop(self):
+        if self.mode == "job" and self.stopped_at is None:
+            self.stopped_at = self.file_line()
+
+    def start_from_line(self):
+        """Starta jobbet mitt i, t.ex. efter ett avbrott."""
+        crashlog.note("Maskin: start_from_line")
+        if not self.jobs:
+            self.load_jobs()
+        if not self.jobs:
+            QMessageBox.information(self, "Inget att köra", "Lägg till en bearbetning först.")
+            return
+        if not self.sender.status.state.startswith("Idle"):
+            QMessageBox.warning(self, "Maskinen är inte redo",
+                                "Maskinen måste vara Redo (Idle). Vid larm: tryck Lås upp, "
+                                "och sätt X, Y och Z igen om positionen kan vara fel.")
+            return
+        i = self.job_combo.currentIndex()
+        p, text, tps = self.jobs[i]
+        same = self.run_text == text and self.stopped_at
+        n_lines = len(text.splitlines())
+        start = self.stopped_at if same else 1
+        line, ok = QInputDialog.getInt(
+            self, "Starta från rad",
+            f"<b>{p.name}</b> har {n_lines} rader.<br>"
+            + (f"Förra körningen avbröts vid rad cirka {self.stopped_at} (förslaget ligger "
+               "lite före, det skadar inte att fräsa samma bit två gånger).<br>" if same else "")
+            + "Starta från rad:", start, 1, n_lines)
+        if not ok:
+            return
+        new_text, desc = resume_text(text, line)
+        from ..i18n import tr
+        r = QMessageBox.question(
+            self, "Starta från rad",
+            "<br>".join(tr(d) for d in desc) +
+            tr("<ul><li>Är X, Y och Z nollställda som när jobbet startade?</li>"
+               "<li>Sitter rätt fräs i?</li>"
+               "<li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?"))
+        if r != QMessageBox.Yes:
+            return
+        self.job_index = i
+        head = len(new_text.splitlines()) - (n_lines - line + 1)
+        self._run_program(new_text, f"{p.name} från rad {line}", tps,
+                          offset=line - 1 - head, run_text=text)
 
     def pause(self):
         crashlog.note("Maskin: pause")
@@ -552,9 +690,10 @@ class MachineWindow(QDialog):
 
     def stop(self):
         crashlog.note("Maskin: stop")
-        if QMessageBox.question(self, "Stoppa", "Stoppa jobbet? Det kan inte fortsätta efteråt "
-                                "utan att börja om.") != QMessageBox.Yes:
+        if QMessageBox.question(self, "Stoppa", "Stoppa jobbet? Det går att fortsätta senare "
+                                "med Starta från rad.") != QMessageBox.Yes:
             return
+        self._remember_stop()
         self.sender.stop()
         self.mode = None
         self._update_buttons()
@@ -563,6 +702,7 @@ class MachineWindow(QDialog):
         crashlog.note("Maskin: emergency")
         if not self.sender.connected:
             return
+        self._remember_stop()
         self.sender.emergency_stop()
         self.mode = None
         self._notice("NÖDSTOPP. Spindeln och rörelsen har stoppats. Kontrollera maskinen. "
@@ -634,6 +774,9 @@ class MachineWindow(QDialog):
         self.b_pause.setEnabled(con)
         self.b_resume.setEnabled(con)
         self.b_stop.setEnabled(con and (run or self.mode is not None))
+        self.b_from_line.setEnabled(con and not run)
+        for b in self.ov_buttons:
+            b.setEnabled(con)
         self.job_combo.setEnabled(not run)
         alarm = self.sender.status.state.startswith("Alarm")
         for b in self.jog_buttons:
@@ -665,6 +808,7 @@ class MachineWindow(QDialog):
                 hint = (" Jogga sedan bort från brytaren och sätt X, Y och Z igen."
                         if e.data in (1, 2, 3) else "")
                 self._notice(e.text + ". Tryck Lås upp ($X) när det är åtgärdat." + hint, "#c62828")
+                self._remember_stop()
                 self.mode = None
             elif e.kind == "pause":
                 self._append("|| " + e.text)
@@ -674,6 +818,7 @@ class MachineWindow(QDialog):
             elif e.kind == "disconnected":
                 self._append("!! " + e.text)
                 self._notice(e.text, "#c62828")
+                self._remember_stop()
                 self.mode = None
                 self._set_connected(False)
             elif e.kind == "done":
@@ -687,6 +832,12 @@ class MachineWindow(QDialog):
                 self.dro[a].setText(f"{v:.3f}")
             self.mpos.setText("Maskin: " + "  ".join(f"{a} {v:.3f}" for a, v in zip("XYZ", st.mpos)))
             self.fs.setText(f"Matning {st.feed:.0f} mm/min   Spindel {st.spindle:.0f} varv")
+            fo, ro, so = getattr(st, "ov", (100, 100, 100))
+            for key, v in (("feed", fo), ("rapid", ro), ("spindle", so)):
+                lab = self.ov_labels[key]
+                lab.setText(f"{v} %")
+                lab.setStyleSheet("font-weight:bold" + ("" if v == 100 else
+                                                        f";color:{col('warn')}"))
             self.probe_lamp.setText("Sond: KONTAKT" if st.probe else "Sond: ingen kontakt")
             self.probe_lamp.setStyleSheet(f"color:{col('error')};font-weight:bold" if st.probe else "")
             self.position.emit(*st.wpos)
@@ -728,7 +879,8 @@ class MachineWindow(QDialog):
                 self.job_combo.setCurrentIndex(nxt)
                 return
             where = ""
-            if self.main.project.probe_reference() is not None and not side:
+            if self.main.project.probe_reference() is not None and not side \
+                    and not getattr(self, "external", None):
                 where = " vid höjdkartans nollpunkt (knappen Mät Z åker dit)"
             self._notice(f"Klart när maskinen stannat. Nästa: {p.name}. Byt till fräs "
                          f"{tools}.{side} Mät Z med touch plate{where} (X och Y ska vara "

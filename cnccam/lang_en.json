@@ -1007,7 +1007,51 @@
 "Chuckens längd": "Chuck length",
 "Diametern på chucken / spännhylsans mutter (ER11 ca 16 mm, ER16 ca 22 mm). Banorna håller chucken borta från spännjärnen och simuleringen varnar om den tar i materialet.": "Diameter of the chuck / collet nut (ER11 about 16 mm, ER16 about 22 mm). The toolpaths keep the chuck away from the clamps and the simulation warns if it touches the stock.",
 "Hur lång chucken är från utsticket och uppåt. Syns i simuleringen och ritningen av verktyget. Ovanför chucken räknar programmet också med chuckens diameter.": "How long the chuck is from the stickout upwards. Shown in the simulation and the tool drawing. Above the chuck the program also counts with the chuck's diameter.",
-"Chucken är smalare än skaftet – stämmer måtten?": "The chuck is narrower than the shank – are the sizes right?"
+"Chucken är smalare än skaftet – stämmer måtten?": "The chuck is narrower than the shank – are the sizes right?",
+"Ångra": "Undo",
+"Gör om": "Redo",
+"Ångrade (Ctrl+Y gör om).": "Undone (Ctrl+Y redoes).",
+"Gjorde om.": "Redone.",
+"Det finns inget att ångra.": "There is nothing to undo.",
+"Det finns inget att göra om.": "There is nothing to redo.",
+"Vänta tills banorna är beräknade, eller tryck Avbryt.": "Wait until the toolpaths are calculated, or press Cancel.",
+"Öppna G-kod (simulera och skicka) …": "Open G-code (simulate and send) …",
+"Öppna G-kod": "Open G-code",
+"Kunde inte läsa G-koden": "Could not read the G-code",
+"Ett jobb körs": "A job is running",
+"Vänta tills jobbet som körs är klart.": "Wait until the running job has finished.",
+"Verktyg i filen": "Tools in the file",
+"Fräs": "Bit",
+"Material i simuleringen": "Stock in the simulation",
+"Undersidan (offerskivan)": "Bottom (spoilboard)",
+"Z0 i filen är": "Z0 in the file is",
+"Tjocklek": "Thickness",
+"Materialet läggs runt banorna med 2 mm kant. X0 Y0 är där filen har sin nollpunkt.": "The stock is placed around the toolpaths with a 2 mm border. X0 Y0 is where the file has its origin.",
+"Skicka till maskinen …": "Send to the machine …",
+"Öppna Skicka med den här filen som jobb": "Open Send with this file as the job",
+"Spara för GRBL …": "Save for GRBL …",
+"Spara filen omgjord för GRBL (borrcykler som rörelser, en fil per verktyg)": "Save the file converted for GRBL (drilling cycles as moves, one file per tool)",
+"Spara för GRBL": "Save for GRBL",
+"Sparat": "Saved",
+"Filen är i tum (G20). Allt visas i mm.": "The file is in inches (G20). Everything is shown in mm.",
+"Beräknad körtid: cirka {0}": "Estimated run time: about {0}",
+"Under körning": "While running",
+"Snabbrörelser": "Rapids",
+"Låter fräsen illa eller går för hårt: sänk matningen. Gäller bara den här körningen, G-koden ändras inte.": "Does the bit sound bad or cut too hard? Lower the feed. Only for this run, the G-code is not changed.",
+"Starta från rad …": "Start from line …",
+"Starta från rad": "Start from line",
+"Fortsätt ett avbrutet jobb (stopp, larm, strömavbrott, bruten fräs) från en viss rad i G-koden": "Continue an interrupted job (stop, alarm, power failure, broken bit) from a given line in the G-code",
+"Stoppa jobbet? Det går att fortsätta senare med Starta från rad.": "Stop the job? You can continue later with Start from line.",
+"Maskinen måste vara Redo (Idle). Vid larm: tryck Lås upp, och sätt X, Y och Z igen om positionen kan vara fel.": "The machine must be Ready (Idle). After an alarm: press Unlock, and set X, Y and Z again if the position may be wrong.",
+"<ul><li>Är X, Y och Z nollställda som när jobbet startade?</li><li>Sitter rätt fräs i?</li><li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?": "<ul><li>Are X, Y and Z zeroed as when the job started?</li><li>Is the right bit in?</li><li>Are you wearing safety glasses and ready to press EMERGENCY STOP?</li></ul>Start?",
+"Spindeln är AV på den raden.": "The spindle is OFF at that line.",
+"Jämn yta: linjer, korsvis på sluttningar och höjdkurvor på branta väggar": "Even surface: lines, crosswise on slopes and contours on steep walls",
+"Penselbana: bara inre hörn och dalar (efter en finfräsning)": "Pencil: only inner corners and valleys (after a finishing pass)",
+"Färdig G-kod: simulera och skicka (*.nc *.gcode *.ngc *.tap *.cnc *.gc)": "Finished G-code: simulate and send (*.nc *.gcode *.ngc *.tap *.cnc *.gc)",
+"G-kod (*.nc *.gcode *.ngc *.tap *.cnc *.gc);;Alla filer (*)": "G-code (*.nc *.gcode *.ngc *.tap *.cnc *.gc);;All files (*)",
+"Banorna är större än maskinens arbetsområde": "The toolpaths are larger than the machine's work area",
+"1 verktygsbyte (M6): filen delas i en del per verktyg.": "1 tool change (M6): the file is split into one part per tool.",
+"1 verktygsbyte (M6) blev en paus (M0) med text.": "1 tool change (M6) became a pause (M0) with a message."
 },
 "templates": [
 [
@@ -1813,6 +1857,146 @@
 [
 "Spännjärn {0}: {1} × {2} mm. Tryck Generera för att räkna om banorna.",
 "Clamp {0}: {1} × {2} mm. Press Generate to recalculate the toolpaths."
+],
+[
+"G-kod: {0}",
+"G-code: {0}"
+],
+[
+"{0} rader G-kod",
+"{0} lines of G-code"
+],
+[
+"Banorna: X {0} till {1}, Y {2} till {3}, djupast Z {4} mm",
+"Toolpaths: X {0} to {1}, Y {2} to {3}, deepest Z {4} mm"
+],
+[
+"Storlek {0} × {1} mm",
+"Size {0} × {1} mm"
+],
+[
+"{0} verktyg: skickas som {1} jobb, med verktygsbyte och Z-mätning emellan.",
+"{0} tools: sent as {1} jobs, with a tool change and Z measurement in between."
+],
+[
+"<span style='color:#c62828'>Banorna är större än maskinens arbetsområde ({0} × {1} mm).</span>",
+"<span style='color:#c62828'>The toolpaths are larger than the machine's work area ({0} × {1} mm).</span>"
+],
+[
+"Sparade {0}",
+"Saved {0}"
+],
+[
+"Rad {0}: G{1} (bågar i ett annat plan än XY) visas som raka linjer.",
+"Line {0}: G{1} (arcs in a plane other than XY) is shown as straight lines."
+],
+[
+"Rad {0}: G{1} (maskinkoordinater/hemläge) visas inte i simuleringen.",
+"Line {0}: G{1} (machine coordinates/home position) is not shown in the simulation."
+],
+[
+"Rad {0}: G92 flyttar nollpunkten. Simuleringen kan hamna fel.",
+"Line {0}: G92 moves the origin. The simulation may be off."
+],
+[
+"Rad {0}: G90.1 (absoluta I/J) stöds inte av GRBL.",
+"Line {0}: G90.1 (absolute I/J) is not supported by GRBL."
+],
+[
+"Rad {0}: G1 utan matning (F). GRBL ger fel 22.",
+"Line {0}: G1 without a feed rate (F). GRBL gives error 22."
+],
+[
+"Rad {0}: bågen går inte att räkna ut (fel radie). Den visas rak.",
+"Line {0}: the arc cannot be calculated (wrong radius). It is shown straight."
+],
+[
+"{0} borrcykler (G81/G83) görs om till vanliga rörelser när filen skickas (GRBL saknar borrcykler).",
+"{0} drilling cycles (G81/G83) are converted to normal moves when the file is sent (GRBL has no drilling cycles)."
+],
+[
+"{0} verktygsbyten (M6): filen delas i en del per verktyg.",
+"{0} tool changes (M6): the file is split into one part per tool."
+],
+[
+"{0} verktygsbyten (M6) blev pauser (M0) med text.",
+"{0} tool changes (M6) became pauses (M0) with a message."
+],
+[
+"{0} rader hade koder som GRBL inte har (t.ex. G43, G64); de togs bort.",
+"{0} lines had codes that GRBL does not have (e.g. G43, G64); they were removed."
+],
+[
+"{0} min {1} s",
+"{0} min {1} s"
+],
+[
+"{0} h {1} min",
+"{0} h {1} min"
+],
+[
+"{0} tillbaka till det som står i G-koden",
+"{0} back to what the G-code says"
+],
+[
+"Snabbrörelser (G0) {0} % av full fart",
+"Rapids (G0) {0} % of full speed"
+],
+[
+"Matning {0} %",
+"Feed {0} %"
+],
+[
+"Varvtal {0} %",
+"Spindle speed {0} %"
+],
+[
+"Börjar på rad {0}: {1}",
+"Starts at line {0}: {1}"
+],
+[
+"Fräsen åker först upp till Z {0} och sedan till X {1} Y {2}.",
+"The bit first goes up to Z {0} and then to X {1} Y {2}."
+],
+[
+"Sedan går den ner till Z {0} med matning.",
+"Then it goes down to Z {0} at feed rate."
+],
+[
+"Spindeln startas ({0}).",
+"The spindle is started ({0})."
+],
+[
+"<b>{0}</b> har {1} rader.<br>Förra körningen avbröts vid rad cirka {2} (förslaget ligger lite före, det skadar inte att fräsa samma bit två gånger).<br>Starta från rad:",
+"<b>{0}</b> has {1} lines.<br>The last run was interrupted at about line {2} (the suggestion is a little earlier, cutting the same bit twice does no harm).<br>Start from line:"
+],
+[
+"<b>{0}</b> har {1} rader.<br>Starta från rad:",
+"<b>{0}</b> has {1} lines.<br>Start from line:"
+],
+[
+"{0} från rad {1}",
+"{0} from line {1}"
+],
+[
+"<b>{0}</b><br>Fräs: <b>{1}</b><ul><li>Är materialet ordentligt fast?</li><li>Är nollpunkten satt där filen har sin X0 Y0 Z0?</li><li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?",
+"<b>{0}</b><br>Bit: <b>{1}</b><ul><li>Is the stock properly fixed?</li><li>Is the origin set where the file has its X0 Y0 Z0?</li><li>Are you wearing safety glasses and ready to press EMERGENCY STOP?</li></ul>Start?"
+],
+[
+"Penselbanan hittade inga inre hörn eller dalar som {0} inte når med vanliga linjer.",
+"The pencil pass found no inner corners or valleys that {0} cannot reach with normal lines."
+],
+[
+"(Byt till verktyg {0}. Mät Z igen och tryck Fortsätt.)",
+"(Change to tool {0}. Measure Z again and press Continue.)"
+],
+[
+"Byt till verktyg {0}. Mät Z igen och tryck Fortsätt.",
+"Change to tool {0}. Measure Z again and press Continue."
+],
+[
+"Skaftet på {0} ({1} mm) är tjockare än skäret och skäret är bara {2} mm långt. Intill höga väggar går fräsen därför inte ända ner (upp till {3} mm blir kvar längst ner), annars skulle skaftet gnida mot väggen. Välj en fräs med minst {4} mm skärlängd för att nå hela djupet.",
+"The shank of {0} ({1} mm) is thicker than the cutter and the flutes are only {2} mm long. Next to tall walls the bit therefore does not go all the way down (up to {3} mm is left at the bottom), otherwise the shank would rub against the wall. Choose a bit with at least {4} mm flute length to reach the full depth."
 ]
 ]
 }

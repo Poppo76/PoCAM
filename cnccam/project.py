@@ -27,7 +27,9 @@ OP_NAMES = {PROFILE: "Profil", POCKET: "Ficka", DRILL: "Borrning",
             CLEAR_COPPER: "Rensa koppar"}
 DIRECTION_NAMES = {"x": "Längs X", "y": "Längs Y", "xy": "Korsvis (X och sedan Y)",
                    "xw": "Linjer + höjdkurvor på branta väggar (bäst)",
-                   "w": "Bara höjdkurvor (waterline)"}
+                   "xs": "Jämn yta: linjer, korsvis på sluttningar och höjdkurvor på branta väggar",
+                   "w": "Bara höjdkurvor (waterline)",
+                   "p": "Penselbana: bara inre hörn och dalar (efter en finfräsning)"}
 OPS_3D = (ROUGH3D, FINISH3D)
 
 OUTSIDE = "outside"
@@ -323,7 +325,11 @@ class Project:
 
     @staticmethod
     def load(path: str | Path) -> "Project":
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        return Project.from_json(Path(path).read_text(encoding="utf-8"))
+
+    @staticmethod
+    def from_json(text: str) -> "Project":
+        d = json.loads(text)
         p = Project()
         p.stock = Stock(**d.get("stock", {}))
         p.machine = Machine(**d.get("machine", {}))
