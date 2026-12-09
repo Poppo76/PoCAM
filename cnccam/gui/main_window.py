@@ -35,6 +35,7 @@ from .theme import css as theme_css, col
 from .view3d import ToolpathView3D
 from .stlclick import StlClickMixin
 from .simview import SimulationView
+from .busy import busy
 from .. import jobs, progress
 
 def _shape_key(s):
@@ -204,6 +205,17 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.gen_cancel.setToolTip("Avbryt beräkningen. Banorna från förra gången ligger kvar.")
         self.gen_cancel.clicked.connect(self.cancel_generate)
         self.gen_cancel.hide()
+        # Laddningsindikatorn: snurran längst ned till höger (och på Generera-knappen)
+        from .busy import BusyBadge, BusyState
+        self.busy_state = BusyState()
+        self.busy_badge = BusyBadge(16)
+        self.busy_badge.setObjectName("busybadge")
+        self.statusBar().addPermanentWidget(self.busy_badge)
+        self.busy_state.add(self.busy_badge)
+        self._gen_spin_angle = 0.0
+        self._gen_spin_timer = QTimer(self)
+        self._gen_spin_timer.setInterval(40)
+        self._gen_spin_timer.timeout.connect(self._spin_gen_button)
         self.statusBar().addPermanentWidget(self.gen_bar)
         self.statusBar().addPermanentWidget(self.gen_cancel)
 
@@ -678,7 +690,8 @@ class MainWindow(StlClickMixin, QMainWindow):
                 return False
         from .gcodewindow import GcodeWindow
         try:
-            win = GcodeWindow(self, fn)
+            with busy(self, f"Läser in {Path(fn).name} …"):
+                win = GcodeWindow(self, fn)
         except Exception as e:
             QMessageBox.warning(self, "Kunde inte läsa G-koden", str(e))
             return False
@@ -720,8 +733,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         if not dlg.exec() or dlg.board is None:
             return False
         self.settings.setValue("last_dir", str(dlg.folder))
-        project, drawing, warnings = pcb.make_project(dlg.board, self.library, dlg.options,
-                                                      machine=self.project.machine)
+        with busy(self, "Skapar kretskortsprojektet …"):
+            project, drawing, warnings = pcb.make_project(dlg.board, self.library, dlg.options,
+                                                          machine=self.project.machine)
         try:
             self.library.save()       # borrar som lades till för hålen
         except Exception:
@@ -734,10 +748,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.model_shapes = []
         self._segments = None
         self._reset_results()
-        self._apply_offset()
-        self.panel.set_operations(self.project.operations)
-        self._update_title()
-        self.refresh_all(fit=True)
+        with busy(self, "Förbereder kretskortet …"):
+            self._apply_offset()
+            self.panel.set_operations(self.project.operations)
+            self._update_title()
+            self.refresh_all(fit=True)
         if warnings:
             QMessageBox.information(self, "Kretskortet", "\n\n".join(warnings[:8]))
         self.statusBar().showMessage(
@@ -789,7 +804,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         ``fit=False``: behåll placeringen och materialet som de är (används när
         bilddialogen redan har ställt in allt)."""
         try:
-            raw = load_stl(fn)
+            with busy(self, f"Läser in {Path(fn).name} …"):
+                raw = load_stl(fn)
         except Exception as e:
             QMessageBox.warning(self, "Kunde inte läsa 3D-modellen", str(e))
             return False
@@ -810,9 +826,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.model = tris
         pl.unit = unit
         self.project.model_path = str(Path(fn).resolve())
-        grew = self.place_model_true_scale() if fit else []
-        self._apply_model()
-        self.refresh_all(fit=True)
+        with busy(self, "Förbereder 3D-modellen …"):
+            grew = self.place_model_true_scale() if fit else []
+            self._apply_model()
+            self.refresh_all(fit=True)
         x, y, z = model_size(tris)
         msg = (f"Läste in {Path(fn).name}: {len(tris)} trianglar, "
                f"{x:.1f} × {y:.1f} × {z:.1f} mm")
@@ -859,13 +876,14 @@ class MainWindow(StlClickMixin, QMainWindow):
         old = pl.unit if pl.unit in UNITS else "mm"
         if old == unit:
             return False
-        self.model = self.model * (unit_factor(unit) / unit_factor(old))
-        pl.unit = unit
-        pl.x = pl.y = None
-        self._apply_model()
-        grew = stock_for_model(self.project.stock, model_size(self.placed_model))
-        self._apply_model()
-        self.refresh_all(fit=True)
+        with busy(self, "Räknar om 3D-modellen …"):
+            self.model = self.model * (unit_factor(unit) / unit_factor(old))
+            pl.unit = unit
+            pl.x = pl.y = None
+            self._apply_model()
+            grew = stock_for_model(self.project.stock, model_size(self.placed_model))
+            self._apply_model()
+            self.refresh_all(fit=True)
         x, y, z = model_size(self.model)
         msg = f"Filen räknas nu i {UNIT_NAMES[unit]}: {x:.1f} × {y:.1f} × {z:.1f} mm."
         if grew:
@@ -1025,7 +1043,8 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def load_drawing_file(self, fn: str, place: bool = True) -> bool:
         try:
-            drawing = load_drawing(fn)
+            with busy(self, f"Läser in {Path(fn).name} …"):
+                drawing = load_drawing(fn)
         except Exception as e:  # visa felet i klartext
             QMessageBox.warning(self, "Kunde inte läsa ritningen", str(e))
             return False
@@ -1047,8 +1066,9 @@ class MainWindow(StlClickMixin, QMainWindow):
             s = self.project.stock
             s.width = max(s.width, math.ceil(x1 - x0 + 10))
             s.height = max(s.height, math.ceil(y1 - y0 + 10))
-        self._apply_offset()
-        self.refresh_all(fit=True)
+        with busy(self, "Förbereder ritningen …"):
+            self._apply_offset()
+            self.refresh_all(fit=True)
         self.statusBar().showMessage(f"Läste in {len(drawing.shapes)} former från {Path(fn).name}", 5000)
         return True
 
@@ -1677,12 +1697,14 @@ class MainWindow(StlClickMixin, QMainWindow):
             my = s.height / 2 if pl.y is None else pl.y
             pl.x, pl.y = (round(v, 4) for v in rotate_point(mx, my, angle, *c))
             pl.rot_z = round((pl.rot_z + angle) % 360, 6)
-            self._apply_model(rebuild=False)
-        self._apply_offset()
-        self._fit_layout_in_stock()
-        if old_model and self._segments and self._segments[1]:
-            self._remap_model_shapes(old_model, seg[0])
-        self.refresh_all(fit=True)
+        with busy(self, "Vrider …"):
+            if self.model is not None:
+                self._apply_model(rebuild=False)
+            self._apply_offset()
+            self._fit_layout_in_stock()
+            if old_model and self._segments and self._segments[1]:
+                self._remap_model_shapes(old_model, seg[0])
+            self.refresh_all(fit=True)
         self.statusBar().showMessage(
             f"Vred allt {abs(angle):g}° {'moturs' if angle > 0 else 'medurs'}. "
             "Tryck Generera (Ctrl+R).", 6000)
@@ -1831,14 +1853,17 @@ class MainWindow(StlClickMixin, QMainWindow):
             if not p.exists():
                 p = Path(fn).parent / p.name
             try:
-                self.model = load_stl(p, unit=self.project.model_placement.unit)
+                with busy(self, f"Läser in {p.name} …"):
+                    self.model = load_stl(p, unit=self.project.model_placement.unit)
             except Exception as e:
                 QMessageBox.warning(self, "Kunde inte läsa 3D-modellen", str(e))
-        self._apply_model(rebuild=False)
+        with busy(self, "Förbereder 3D-modellen …"):
+            self._apply_model(rebuild=False)
         if self.project.pcb:
             from ..pcb import drawing_for_project
             try:
-                self.raw_drawing = drawing_for_project(self.project, Path(fn).parent)
+                with busy(self, "Läser in kretskortet …"):
+                    self.raw_drawing = drawing_for_project(self.project, Path(fn).parent)
             except Exception as e:
                 QMessageBox.warning(self, "Kunde inte läsa kretskortet", str(e))
         elif self.project.drawing_path:
@@ -1847,17 +1872,19 @@ class MainWindow(StlClickMixin, QMainWindow):
                 p = Path(fn).parent / p.name   # leta bredvid projektfilen
             if p.exists():
                 try:
-                    self.raw_drawing = load_drawing(p)
+                    with busy(self, f"Läser in {p.name} …"):
+                        self.raw_drawing = load_drawing(p)
                 except Exception as e:
                     QMessageBox.warning(self, "Kunde inte läsa ritningen", str(e))
             else:
                 QMessageBox.warning(self, "Ritningen saknas",
                                     f"Hittar inte {self.project.drawing_path}")
-        self._apply_offset()
-        self.panel.set_operations(self.project.operations)
-        self._update_title()
-        self.refresh_all(fit=True)
-        self.reset_history()
+        with busy(self, "Öppnar projektet …"):
+            self._apply_offset()
+            self.panel.set_operations(self.project.operations)
+            self._update_title()
+            self.refresh_all(fit=True)
+            self.reset_history()
         return True
 
     def save_project(self):
@@ -2050,8 +2077,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         if dlg.exec():
             if dlg.chosen_unit() != self.project.model_placement.unit:
                 self.set_model_unit(dlg.chosen_unit())
-            self._apply_model()
-            self.refresh_all(fit=True)
+            with busy(self, "Placerar 3D-modellen …"):
+                self._apply_model()
+                self.refresh_all(fit=True)
 
     def show_guide(self):
         from .wizard import GuideDialog
@@ -2426,11 +2454,23 @@ class MainWindow(StlClickMixin, QMainWindow):
         if old is not None and old != stale:
             self._update_views(changed=False)     # tona ner/visa banorna direkt
 
+    def _spin_gen_button(self):
+        from .busy import spinner_icon, STEP_DEG
+        self._gen_spin_angle = (self._gen_spin_angle + STEP_DEG) % 360
+        self.act_gen.setIcon(spinner_icon(self._gen_spin_angle, 20))
+
     def _update_gen_button(self):
         btn = None
         for tb in self.findChildren(QToolBar):
             btn = tb.widgetForAction(self.act_gen) or btn
         running = self._job is not None
+        # Snurran på knappen medan banorna räknas, vanlig ikon annars
+        if running and not self._gen_spin_timer.isActive():
+            self._gen_spin_timer.start()
+            self._spin_gen_button()
+        elif not running and self._gen_spin_timer.isActive():
+            self._gen_spin_timer.stop()
+            self.act_gen.setIcon(icon("generate"))
         self.act_gen.setEnabled(not running)
         if running:
             self.act_gen.setText("Räknar …")
@@ -2472,6 +2512,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             self.gen_bar.show()
             self.gen_cancel.show()
             self.gen_cancel.setEnabled(True)
+            self.busy_state.set_background("Räknar fräsbanor …")
             self._update_gen_button()
             self._job.start()
         if not wait:
@@ -2499,6 +2540,7 @@ class MainWindow(StlClickMixin, QMainWindow):
     def _gen_progress(self, frac: float, text: str):
         self.gen_bar.setValue(int(frac * 1000))
         self.gen_bar.setFormat(f"{text}  %p%")
+        self.busy_state.set_background("Räknar fräsbanor …", f"{tr(text)} – {int(frac * 100)} %")
 
     def _gen_done(self, res):
         if getattr(self, "_job_discard", False):
@@ -2522,6 +2564,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._job_discard = False
         if job is not None:
             job.deleteLater()
+        self.busy_state.set_background(None)
         self.gen_bar.hide()
         self.gen_cancel.hide()
         self._mark_dirty()
@@ -2629,47 +2672,53 @@ class MainWindow(StlClickMixin, QMainWindow):
         if changed:
             self.simview.invalidate()   # banorna har ändrats
         if self.tabs.currentWidget() is self.simview and self.simview.dirty:
-            pl = self.project.model_placement
-            if getattr(pl, "rotary", False) and self.model is not None:
-                # Runt om: hela stången i 3D med alla vyernas banor, så att man
-                # ser den fräsas runt om (stången vrids mellan vyerna)
-                from ..model3d import rotary_sides
-                sim_tps = self._shown_toolpaths_all()
-                if moved:
-                    sim_tps = [tp for tp in sim_tps if not getattr(tp, "dowel", False)
-                               and tp.operation.id not in stale]
-                self.simview.set_data(self.project.stock, sim_tps,
-                                      self.project.machine.rapid_rate,
-                                      accel=self.project.machine.accel,
-                                      limits=self.project.machine.limits(),
-                                      sides=rotary_sides(pl))
-            elif self.project.two_sided:
-                # Tvåsidig: materialet i 3D. Sida 1 fräses, materialet vänds och
-                # sida 2 fräses; det som tas bort på en sida syns från den andra.
-                self.simview.set_data(self.project.stock, shown,
-                                      self.project.machine.rapid_rate,
-                                      accel=self.project.machine.accel,
-                                      limits=self.project.machine.limits(),
-                                      flip=self.project.flip_axis)
-            else:
-                # Simuleringen visar ovansidan (sida 1)
-                from ..clamps import clamp_list
-                self.simview.clamps = clamp_list(self.project)
-                self.simview.set_data(self._view_stock(),
-                                      [tp for tp in shown
-                                       if getattr(tp.operation, "face", 1) == 1],
-                                      self.project.machine.rapid_rate,
-                                      accel=self.project.machine.accel,
-                                      limits=self.project.machine.limits(),
-                                      model=self.placed_model)
+            with busy(self, "Förbereder simuleringen …"):
+                self._update_sim(shown, moved, stale)
         if self.tabs.currentWidget() is self.view3d:
-            self._update_scale_status()
-            self.view3d.set_content(self.drawing, self._view_stock(),
-                                    [display_toolpath(tp, self.project, flip_z=True)
-                                     for tp in shown],
-                                    reset_camera=getattr(self, "_fit_pending", False),
-                                    model=self.placed_model)
+            with busy(self, "Ritar 3D-vyn …"):
+                self._update_scale_status()
+                self.view3d.set_content(self.drawing, self._view_stock(),
+                                        [display_toolpath(tp, self.project, flip_z=True)
+                                         for tp in shown],
+                                        reset_camera=getattr(self, "_fit_pending", False),
+                                        model=self.placed_model)
             self._fit_pending = False
+
+    def _update_sim(self, shown, moved, stale):
+        """Bygg simuleringen (fliken Simulering) med banorna som visas."""
+        pl = self.project.model_placement
+        if getattr(pl, "rotary", False) and self.model is not None:
+            # Runt om: hela stången i 3D med alla vyernas banor, så att man
+            # ser den fräsas runt om (stången vrids mellan vyerna)
+            from ..model3d import rotary_sides
+            sim_tps = self._shown_toolpaths_all()
+            if moved:
+                sim_tps = [tp for tp in sim_tps if not getattr(tp, "dowel", False)
+                           and tp.operation.id not in stale]
+            self.simview.set_data(self.project.stock, sim_tps,
+                                  self.project.machine.rapid_rate,
+                                  accel=self.project.machine.accel,
+                                  limits=self.project.machine.limits(),
+                                  sides=rotary_sides(pl))
+        elif self.project.two_sided:
+            # Tvåsidig: materialet i 3D. Sida 1 fräses, materialet vänds och
+            # sida 2 fräses; det som tas bort på en sida syns från den andra.
+            self.simview.set_data(self.project.stock, shown,
+                                  self.project.machine.rapid_rate,
+                                  accel=self.project.machine.accel,
+                                  limits=self.project.machine.limits(),
+                                  flip=self.project.flip_axis)
+        else:
+            # Simuleringen visar ovansidan (sida 1)
+            from ..clamps import clamp_list
+            self.simview.clamps = clamp_list(self.project)
+            self.simview.set_data(self._view_stock(),
+                                  [tp for tp in shown
+                                   if getattr(tp.operation, "face", 1) == 1],
+                                  self.project.machine.rapid_rate,
+                                  accel=self.project.machine.accel,
+                                  limits=self.project.machine.limits(),
+                                  model=self.placed_model)
 
     def _tab_changed(self, _=None):
         crashlog.note(f"Flik {self.tabs.tabText(self.tabs.currentIndex())}")
@@ -2728,7 +2777,8 @@ class MainWindow(StlClickMixin, QMainWindow):
             return
         if Path(fn).suffix == "":
             fn += ".nc"
-        files = export(self._shown_toolpaths_all(), self.project, fn)
+        with busy(self, "Sparar G-koden …"):
+            files = export(self._shown_toolpaths_all(), self.project, fn)
         QMessageBox.information(self, "G-kod sparad", run_checklist(self, files))
         return files
 

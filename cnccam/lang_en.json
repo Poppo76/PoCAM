@@ -1051,7 +1051,23 @@
 "G-kod (*.nc *.gcode *.ngc *.tap *.cnc *.gc);;Alla filer (*)": "G-code (*.nc *.gcode *.ngc *.tap *.cnc *.gc);;All files (*)",
 "Banorna är större än maskinens arbetsområde": "The toolpaths are larger than the machine's work area",
 "1 verktygsbyte (M6): filen delas i en del per verktyg.": "1 tool change (M6): the file is split into one part per tool.",
-"1 verktygsbyte (M6) blev en paus (M0) med text.": "1 tool change (M6) became a pause (M0) with a message."
+"1 verktygsbyte (M6) blev en paus (M0) med text.": "1 tool change (M6) became a pause (M0) with a message.",
+"Räknar fräsbanor …": "Calculating toolpaths …",
+"Förbereder 3D-modellen …": "Preparing the 3D model …",
+"Räknar om 3D-modellen …": "Rescaling the 3D model …",
+"Förbereder ritningen …": "Preparing the drawing …",
+"Vrider …": "Rotating …",
+"Läser in kretskortet …": "Loading the circuit board …",
+"Öppnar projektet …": "Opening the project …",
+"Placerar 3D-modellen …": "Placing the 3D model …",
+"Skapar kretskortsprojektet …": "Creating the PCB project …",
+"Förbereder kretskortet …": "Preparing the circuit board …",
+"Sparar G-koden …": "Saving the G-code …",
+"Förbereder simuleringen …": "Preparing the simulation …",
+"Ritar 3D-vyn …": "Drawing the 3D view …",
+"Tittar på ytan du klickade på …": "Looking at the surface you clicked …",
+"Skapar bearbetningarna …": "Creating the operations …",
+"Avbryt beräkningen": "Cancel calculation"
 },
 "templates": [
 [
@@ -1993,6 +2009,10 @@
 [
 "Byt till verktyg {0}. Mät Z igen och tryck Fortsätt.",
 "Change to tool {0}. Measure Z again and press Continue."
+],
+[
+"Läser in {0} …",
+"Loading {0} …"
 ]
 ]
 }

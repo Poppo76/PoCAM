@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.4
+# POcam 2.4.1
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,18 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.4.1 (laddningsindikator):
+- **Snurran visar när POcam arbetar.** En snurrande ring längst ned till höger i
+  statusraden, med text om vad som pågår: *Läser in kupol.stl …*, *Förbereder 3D-modellen …*,
+  *Öppnar projektet …*, *Förbereder simuleringen …*, *Sparar G-koden …* och så vidare.
+  Muspekaren blir ett timglas medan det pågår.
+- **Generera-knappen snurrar** medan banorna räknas (knappen heter då *Räknar*), och
+  förloppsmätaren bredvid snurran visar hur långt det kommit.
+- **Guiden har en egen snurra** nere vid knapparna. När du trycker *Skapa fräsbanor ✓* visar
+  den vad som räknas och hur långt det kommit (t.ex. *3D grovfräsning (1 av 3) – 9 %*), och
+  knappen **Avbryt beräkningen** stoppar den (du stannar då kvar på sidan). Esc gör samma sak.
+- Även klick i 3D-modellen (ficka, hål eller yta) visar snurran medan ytan analyseras.
 
 Nytt i 2.4 (ångra, färdig G-kod, ändra under körning och finare 3D-finish):
 - **Ångra och gör om** (*Redigera › Ångra*, **Ctrl+Z**, och *Gör om*, **Ctrl+Y** eller
