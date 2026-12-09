@@ -2211,6 +2211,7 @@ class MainWindow(StlClickMixin, QMainWindow):
                 QMessageBox.information(self, "Ingen V-fräs",
                                         "Lägg till en V-fräs i verktygsbiblioteket först.")
                 return None
+        auto_tool = tool is None
         if tool is None:
             last = self.library.get(self.settings.value("last_tool", ""))
             # Profil, ficka och borrning ska inte få en V-fräs av bara farten
@@ -2234,6 +2235,14 @@ class MainWindow(StlClickMixin, QMainWindow):
             op.side = OUTSIDE if any(shapes[i].closed for i in ids) else ON
             op.depth = self.project.stock.thickness
             op.tabs = 4 if op.side == OUTSIDE else 0
+            if auto_tool and op.side != ON and tool.type != VBIT:
+                # Utskärning genom hela materialet: en fräs vars skär räcker hela
+                # djupet, annars gnider skaftet mot delens kant
+                from ..tools import reaching_tool
+                alt = reaching_tool(self.library.tools, tool, op.depth)
+                if alt is not None and alt is not tool:
+                    tool = alt
+                    apply_tool_defaults(op, tool, self.project.material, self.project.machine)
         elif kind == DRILL:
             op.depth = self.project.stock.thickness
         elif kind == VCARVE:

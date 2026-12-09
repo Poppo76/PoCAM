@@ -101,6 +101,26 @@ def holder_radius(tool: Tool) -> float:
     return max(8.0, tool.shank_d() * 1.4)
 
 
+def reach(tool: Tool) -> float:
+    """Hur djupt fräsen kan gå utan att skaftet (eller hylsan) kommer ner i
+    materialet: skärlängden, men aldrig mer än utsticket minus 1 mm."""
+    return min(tool.flute_len(), tool.stickout_len() - 1.0)
+
+
+def reaching_tool(tools, preferred: Tool | None, depth: float, types=(FLAT,)) -> Tool | None:
+    """Fräsen som ska göra ett snitt till ``depth`` mm. ``preferred`` om den
+    når; annars den minsta (sedan kortaste) fräsen av rätt typ som når hela
+    djupet; finns ingen, ``preferred``. (Guiden tog förr samma fräs till
+    allt, och en 2 mm-fräs med 8 mm skär fick skära ut 10 mm material: skaftet
+    gned mot delens kant.)"""
+    if preferred is not None and reach(preferred) >= depth - 1e-6:
+        return preferred
+    ok = [t for t in tools if t.type in types and reach(t) >= depth - 1e-6]
+    if not ok:
+        return preferred
+    return min(ok, key=lambda t: (t.diameter, t.flute_len()))
+
+
 def default_tools() -> list[Tool]:
     """Typiska fräsar som följer med en 3018 eller är vanliga att köpa till."""
     return [

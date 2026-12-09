@@ -292,6 +292,16 @@ class HeightMap:
         inside = d <= r
         if not inside.any():
             return
+        if L2 > 1e-12 and abs(s.z1 - s.z0) > 1e-9 and tool.type not in (BALL, VBIT):
+            # Planfräs på en sluttande rörelse: rutan skärs ner till det lägsta
+            # läget där fräsen täcker den, inte bara där fräsens mitt är närmast.
+            # Förr blev det kvar en kil bakom fräsen i en ramp nedåt, och lyftet
+            # efteråt såg ut som en krock med materialet.
+            tu = ((X - s.x0) * ax + (Y - s.y0) * ay) / L2
+            dp2 = (X - s.x0) ** 2 + (Y - s.y0) ** 2 - tu * tu * L2
+            h = np.sqrt(np.maximum(r * r - dp2, 0.0) / L2)
+            tt = np.clip(tu + h if s.z1 < s.z0 else tu - h, 0.0, 1.0)
+            zc = s.z0 + tt * (s.z1 - s.z0)
         if tool.type == BALL:
             prof = r - np.sqrt(np.maximum(r * r - d * d, 0.0))
         elif tool.type == VBIT:

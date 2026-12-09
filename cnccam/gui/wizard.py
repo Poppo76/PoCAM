@@ -809,7 +809,12 @@ class GuideDialog(QDialog):
             if q == "fine":
                 fin.direction = "xw"     # höjdkurvor på de branta väggarna
             if self.cut3d.isChecked():
-                cut_tool = tool if tool.type == "flat" else None
+                # Skär ut med en fräs som når genom hela materialet (förr samma fräs
+                # som grovfräsningen: en 2 mm-fräs med 8 mm skär i 10 mm material
+                # lät skaftet gnida mot delens kant)
+                from ..tools import reaching_tool, FLAT as _F
+                cut_tool = reaching_tool(w.library.tools, tool if tool.type == _F else None,
+                                         s.thickness)
                 w.add_operation(PROFILE, select=False, tool=cut_tool, model_outline=True)
         else:
             order = [("drill", DRILL), ("pocket", POCKET), ("vcarve", VCARVE), ("engrave", PROFILE),
@@ -821,6 +826,9 @@ class GuideDialog(QDialog):
                 if not self.what[key].isChecked():
                     continue
                 use = vtool if key == "vcarve" else tool
+                if key == "cut" and tool.type != VBIT:
+                    from ..tools import reaching_tool
+                    use = reaching_tool(w.library.tools, tool, s.thickness + 0.3) or tool
                 w.view2d.select_ids(self._sets[key])
                 op = w.add_operation(kind, tool=use)
                 if op is None:

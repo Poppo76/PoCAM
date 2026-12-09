@@ -2017,6 +2017,26 @@
 [
 "Skaftet på {0} ({1} mm) är tjockare än skäret och skäret är bara {2} mm långt. Intill höga väggar går fräsen därför inte ända ner (upp till {3} mm blir kvar längst ner), annars skulle skaftet gnida mot väggen. Välj en fräs med minst {4} mm skärlängd för att nå hela djupet.",
 "The shank of {0} ({1} mm) is thicker than the cutter and the flutes are only {2} mm long. Next to tall walls the bit therefore does not go all the way down (up to {3} mm is left at the bottom), otherwise the shank would rub against the wall. Choose a bit with at least {4} mm flute length to reach the full depth."
+],
+[
+"Djupet {0} mm är större än skärlängden {1} mm, och skaftet ({2} mm) är tjockare än skäret. Spåret fräses därför bredare de översta {3} mm på spillsidan, så att skaftet inte gnider där. Mot delens egen kant gnider skaftet ändå de översta {4} mm. Välj en fräs med minst {5} mm skärlängd för profilen.",
+"The depth {0} mm is larger than the cutting length {1} mm, and the shank ({2} mm) is thicker than the flutes. The slot is therefore cut wider in the top {3} mm on the waste side, so the shank does not rub there. Against the part's own edge the shank still rubs in the top {4} mm. Choose a bit with at least {5} mm cutting length for the profile."
+],
+[
+"Skaftfrigång: på {0} kontur(er) fick det bredare spåret inte plats (för nära en annan del eller för litet hål).",
+"Shank clearance: on {0} contour(s) the wider slot did not fit (too close to another part or too small a hole)."
+],
+[
+"I verktygsbiblioteket når {0} ({1} mm skär) hela djupet: välj den i bearbetningen.",
+"In the tool library, {0} ({1} mm flutes) reaches the full depth: choose it in the operation."
+],
+[
+"{0} delar ligger närmare varandra än fräsens diameter ({1} mm) och fräses ut tillsammans: mellanrummet mellan dem blir kvar. Flytta isär dem eller välj en mindre fräs.",
+"{0} parts are closer to each other than the bit's diameter ({1} mm) and are cut out together: the gap between them is left. Move them apart or choose a smaller bit."
+],
+[
+"{0} hål är mindre än fräsen (minsta {1} mm): de blir {2} mm. Välj en mindre fräs för dem.",
+"{0} holes are smaller than the bit (smallest {1} mm): they become {2} mm. Choose a smaller bit for them."
 ]
 ]
 }

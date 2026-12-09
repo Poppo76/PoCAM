@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.4.2
+# POcam 2.4.3
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,27 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.4.3 (kvalitet: profiler, borrning och simulering):
+- **Skaftet i djupa profiler.** Går en profil djupare än fräsens skärlängd, och skaftet är
+  tjockare än skäret (t.ex. 2 mm-fräsen med 8 mm skär och 3,175 mm skaft i 10 mm material),
+  fräses spåret nu bredare upptill på spillsidan. Skaftet gnider då inte längre mot
+  spillmaterialet. Mot delens egen kant går det inte att undvika med en sådan fräs, så
+  varningen säger hur mycket det gäller och vilken fräs i biblioteket som når hela djupet.
+- **Rätt fräs för utskärningen.** Guiden och en ny Profil (Utsida/Insida genom materialet)
+  väljer en fräs vars skär räcker hela djupet, om den du valt inte gör det. Med 2 mm-fräsen i
+  10 mm material skärs delen alltså ut med 3,175 mm-fräsen (12 mm skär), medan 2 mm-fräsen
+  gör 3D-fräsningen. Du kan fortfarande byta fräs i bearbetningen.
+- **Hål i en del med Utsida.** Markerar du en del och dess hål och väljer Utsida fräses hålen
+  nu på sin insida. Förut fräste profilen utanför hålets kant, rakt in i delen.
+- **Delar som ligger för nära varandra.** Är mellanrummet mindre än fräsen fräses delarna ut
+  tillsammans, och du får en varning. Förut skar fräsen in i grannen.
+- **Hållflikar:** börjar ett varv på en flik går fräsen inte längre snabbt ner i fliken.
+- **Borrning:** varning när ett hål är mindre än fräsen (hålet blir lika stort som fräsen).
+- **Simuleringen** av ramper nedåt med planfräs är exakt: ingen kil blir kvar bakom fräsen,
+  och lyftet efteråt visas inte som en krock.
+- Granskat med ca 1 800 slumpade profiler, fickor och borrningar som körts genom
+  simuleringen och G-kodkontrollen, och 13 nya tester.
 
 Nytt i 2.4.2 (laddningsindikator):
 - **Snurran visar när POcam arbetar.** En snurrande ring längst ned till höger i
