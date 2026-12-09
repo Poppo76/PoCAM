@@ -108,6 +108,7 @@ class GrblSim:
             self.spindle = 0.0
             self.spindle_on = False
             self.hold = False
+            self.ov = [100, 100, 100]       # matning, snabbrörelse, spindel (%)
             self.cur = None                 # pågående rörelse
             self.state = "Alarm" if moving else "Idle"
             self.lines_in = 0
@@ -128,8 +129,10 @@ class GrblSim:
         m = self.mpos
         st = "Hold:0" if self.hold else self.state
         return (f"<{st}|MPos:{m[0]:.3f},{m[1]:.3f},{m[2]:.3f}|Bf:{PLANNER - len(self.queue)},"
-                f"{RX_SIZE - len(self.rx)}|FS:{self.feed:.0f},{self.spindle if self.spindle_on else 0:.0f}"
-                f"|WCO:{self.wco[0]:.3f},{self.wco[1]:.3f},{self.wco[2]:.3f}>")
+                f"{RX_SIZE - len(self.rx)}|FS:{self.feed:.0f},"
+                f"{self.spindle * self.ov[2] / 100 if self.spindle_on else 0:.0f}"
+                f"|WCO:{self.wco[0]:.3f},{self.wco[1]:.3f},{self.wco[2]:.3f}"
+                f"|Ov:{self.ov[0]},{self.ov[1]},{self.ov[2]}>")
 
     # ------------------------------------------------------------ in
     def receive(self, data: bytes):
@@ -153,6 +156,8 @@ class GrblSim:
                         self.queue.clear()
                         self.cur = None
                         self.state = "Idle"
+                elif 0x90 <= ch <= 0x9D:             # overrides (GRBL 1.1)
+                    self._override(ch)
                 elif ch >= 0x80:
                     pass
                 else:
@@ -161,6 +166,19 @@ class GrblSim:
                         self.overflow = True
                         self.log(f"!! BUFFERTEN SVÄMMADE ÖVER ({len(self.rx)} tecken > {RX_SIZE}). "
                                  "Sändaren skickar för mycket på en gång.")
+
+    def _override(self, ch: int):
+        ov = self.ov
+        if ch == 0x90:
+            ov[0] = 100
+        elif ch in (0x91, 0x92, 0x93, 0x94):
+            ov[0] = max(10, min(200, ov[0] + {0x91: 10, 0x92: -10, 0x93: 1, 0x94: -1}[ch]))
+        elif ch in (0x95, 0x96, 0x97):
+            ov[1] = {0x95: 100, 0x96: 50, 0x97: 25}[ch]
+        elif ch == 0x99:
+            ov[2] = 100
+        elif ch in (0x9A, 0x9B, 0x9C, 0x9D):
+            ov[2] = max(10, min(200, ov[2] + {0x9A: 10, 0x9B: -10, 0x9C: 1, 0x9D: -1}[ch]))
 
     # ------------------------------------------------------------ klocka
     def tick(self, dt: float):
@@ -204,6 +222,7 @@ class GrblSim:
                     continue
                 # Rörelse längs punktlista
                 _, pts, feed = self.cur
+                feed = feed * (self.ov[1] if feed >= 5000.0 else self.ov[0]) / 100.0
                 self.feed = feed
                 step = feed / 60.0 * t
                 while pts and step > 0:

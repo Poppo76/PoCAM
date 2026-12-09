@@ -206,3 +206,104 @@ def test_gcode_window_and_send(win, tmp_path):
     assert mw.job_combo.count() == 2 and mw.external == f.name
     g.close()
     mw.shutdown()
+
+
+# ------------------------------------------------------------- under körning
+class _Port:
+    def __init__(self):
+        self.data = b""
+
+    def write(self, b):
+        self.data += b
+
+
+def test_overrides_bytes_and_status():
+    from cnccam.grblsim import GrblSim
+    from cnccam.sender import GrblSender
+    s = GrblSender()
+    s.ser = _Port()
+    s.feed_override(10)
+    s.feed_override(10)
+    s.spindle_override(-10)
+    s.rapid_override(25)
+    s.feed_override(-1)
+    assert s.ser.data == b"\x91\x91\x9b\x97\x94"
+    sim = GrblSim(log=lambda *_: None)
+    sim.receive(s.ser.data)
+    s._parse_status(sim.status_line())
+    assert s.status.ov == (119, 25, 90)
+    s.feed_override(0)
+    s.spindle_override(0)
+    sim.receive(s.ser.data[-2:])
+    s._parse_status(sim.status_line())
+    assert s.status.ov[0] == 100 and s.status.ov[2] == 100
+
+
+RESUME = """G21 G90
+(Fräs 1)
+M3 S10000
+G0 Z5
+G0 X1 Y1
+G1 Z-1 F300
+G1 X10 F800
+G1 Y10
+G1 X1
+G0 Z5
+M5
+M30
+"""
+
+
+def test_resume_from_line():
+    from cnccam.grblsim import GrblSim
+    from cnccam.sender import Program, resume_text
+    text, desc = resume_text(RESUME, 8)              # G1 Y10
+    lines = text.splitlines()
+    assert "rad 8" in desc and "M3 S10000" in desc
+    k = lines.index("G1 Y10")
+    head = lines[:k]
+    # Först upp, spindeln på, sedan till X10 Y1 och ner med matning
+    assert head.index("G0 Z5") < head.index("M3 S10000") < head.index("G0 X10 Y1")
+    assert any(h.startswith("G1 Z-1 ") for h in head)
+    assert lines[k:] == RESUME.splitlines()[7:]
+    sim = GrblSim(log=lambda *_: None)
+    for ln in Program.from_text(text).lines:
+        assert sim._gcode(ln) == 0, ln
+    # Spindeln var av före rad 12: inget M3
+    text2, desc2 = resume_text(RESUME, 12)
+    assert "AV" in desc2 and not any(l.startswith("M3") for l in text2.splitlines())
+
+
+def test_resume_relative_mode():
+    from cnccam.sender import resume_text
+    t = "G21 G90\nG0 X5 Y5 Z2\nG91\nG1 X1 F100\nG1 X1\nG1 X1\n"
+    text, _ = resume_text(t, 6)
+    lines = text.splitlines()
+    assert "G0 X7 Y5" in lines and lines[lines.index("G1 X1") - 2] == "G91"
+
+
+def test_machine_window_override_and_from_line(win):
+    from cnccam.gui.machine import MachineWindow
+    from cnccam.sender import Status
+    mw = MachineWindow(win)
+    assert len(mw.ov_buttons) >= 13
+    st = Status(state="Run", ov=(80, 50, 110))
+    mw.sender.events.put(type("E", (), {"kind": "status", "data": st, "text": ""})())
+    mw._poll()
+    assert mw.ov_labels["feed"].text() == "80 %" and mw.ov_labels["rapid"].text() == "50 %"
+    assert mw.ov_labels["spindle"].text() == "110 %"
+    # Raden i filen när ett jobb som startats mitt i avbryts
+    from cnccam.sender import Program, resume_text
+    text, _ = resume_text(RESUME, 7)
+    head = len(text.splitlines()) - (len(RESUME.splitlines()) - 7 + 1)
+    mw.sender.program = Program.from_text(text)
+    mw.run_offset = 7 - 1 - head
+    j = mw.sender.program.lines.index("G1Y10")
+    mw.sender.acked = j + 1 + 16                       # GRBL har 16 rader i kön
+    assert mw.file_line() == 8                          # G1 Y10 är rad 8 i filen
+    mw.sender.acked = 30
+    mw.sender.program = Program.from_text(RESUME * 4)
+    mw.run_offset = 0
+    assert 1 <= mw.file_line() <= len((RESUME * 4).splitlines())
+    mw.shutdown()
+    mw.deleteLater()
