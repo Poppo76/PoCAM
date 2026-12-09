@@ -9,8 +9,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from PySide6.QtWidgets import QMenu, QMessageBox, QApplication
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QMenu, QMessageBox
 
 from .. import stlpick as sp
 from ..model3d import model_size, orientation, _rot
@@ -206,14 +205,13 @@ class StlClickMixin:
             self.statusBar().showMessage(
                 "Klick i modellen fungerar inte med Runt om. Använd 3D grov och 3D fin.", 6000)
             return
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        from .busy import busy
         try:
-            pick = self.analyze_click(index, point)
+            with busy(self, "Tittar på ytan du klickade på …"):
+                pick = self.analyze_click(index, point)
         except Exception as e:  # visa felet hellre än att krascha
-            QApplication.restoreOverrideCursor()
             self.statusBar().showMessage(f"Kunde inte förstå klicket: {e}", 8000)
             return
-        QApplication.restoreOverrideCursor()
         self._last_pick = pick
         self.view3d.set_highlight(pick.highlight, point)
         menu = self.pick_menu(pick, index, uv)

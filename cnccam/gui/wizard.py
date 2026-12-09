@@ -161,9 +161,20 @@ class GuideDialog(QDialog):
         self.btn_next.setObjectName("next")
         self.btn_back.clicked.connect(self.back)
         self.btn_next.clicked.connect(self.next)
+        # Snurran: syns när guiden läser in filen och räknar fram banorna
+        from .busy import BusyBadge
+        self.busy_badge = BusyBadge(18, detailed=True)
+        self.busy_badge.setObjectName("guidebusy")
+        self.btn_cancel = QPushButton("Avbryt beräkningen")
+        self.btn_cancel.setObjectName("back")
+        self.btn_cancel.clicked.connect(self._cancel_build)
+        self.btn_cancel.hide()
         nav = QHBoxLayout()
         nav.addWidget(self.step_label)
+        nav.addSpacing(12)
+        nav.addWidget(self.busy_badge)
         nav.addStretch()
+        nav.addWidget(self.btn_cancel)
         nav.addWidget(self.btn_back)
         nav.addWidget(self.btn_next)
 
@@ -179,6 +190,10 @@ class GuideDialog(QDialog):
         lay.addLayout(nav)
         self.history = [self.p_file]
         self._show(self.p_file)
+        st = getattr(win, "busy_state", None)
+        if st is not None:
+            st.add(self.busy_badge)
+            self.finished.connect(lambda *_: st.remove(self.busy_badge))
 
     # ------------------------------------------------------------- sidor
     def _page_file(self):
@@ -712,11 +727,58 @@ class GuideDialog(QDialog):
                 self.tool2_label.hide()
 
     def _build(self) -> bool:
-        w = self.win
-        w.project.operations.clear()
         tb = self.tool_group.checkedButton()
         if tb is None:
             return False
+        self._building = True
+        self._build_cancelled = False
+        self.btn_next.setEnabled(False)
+        self.btn_back.setEnabled(False)
+        try:
+            return self._build_inner(tb)
+        finally:
+            self._building = False
+            self.btn_next.setEnabled(True)
+            self.btn_back.setEnabled(True)
+            self.btn_cancel.hide()
+
+    def _cancel_build(self):
+        self._build_cancelled = True
+        self.btn_cancel.setEnabled(False)
+        self.win.cancel_generate()
+
+    def reject(self):
+        # Esc eller krysset medan banorna räknas: avbryt beräkningen först
+        if getattr(self, "_building", False):
+            self._cancel_build()
+            return
+        super().reject()
+
+    def _build_inner(self, tb) -> bool:
+        from .busy import busy
+        w = self.win
+        with busy(w, "Skapar bearbetningarna …"):
+            self._make_operations(tb)
+        self.btn_cancel.setEnabled(True)
+        self.btn_cancel.show()
+        ok = w.generate(wait=True)     # guiden visar tiden, så banorna behövs nu
+        if not ok and self._build_cancelled:
+            return False                # stanna på sidan, banorna räknas inte
+        m = w.project.machine
+        total = sum(tp.estimate_seconds(m.rapid_rate, m.accel, m.limits()) for tp in w.toolpaths)
+        from .main_window import fmt_time
+        ops = "".join(f"<li>{op.display_name()} – {w.library.get(op.tool_id).name}</li>"
+                      for op in w.project.operations)
+        warn = "".join(f"<li style='color:{col('warn')}'>{m}</li>"
+                       for msgs in w.panel.warnings.values() for m in msgs)
+        self.done_info.setText(
+            f"Fräsningen tar ungefär <b>{fmt_time(total)}</b>.<ol>{ops}</ol>"
+            + (f"<b>Bra att veta:</b><ul>{warn}</ul>" if warn else ""))
+        return True
+
+    def _make_operations(self, tb):
+        w = self.win
+        w.project.operations.clear()
         tool = w.library.get(tb.property("tid"))
         w.settings.setValue("last_tool", tool.id)
         s = w.project.stock
@@ -789,18 +851,6 @@ class GuideDialog(QDialog):
                     op.tab_height = max(0.6, round(s.thickness * 0.3, 1))
             w.panel.refresh_list(0)
         w.refresh_all(fit=True)
-        w.generate(wait=True)          # guiden visar tiden, så banorna behövs nu
-        m = w.project.machine
-        total = sum(tp.estimate_seconds(m.rapid_rate, m.accel, m.limits()) for tp in w.toolpaths)
-        from .main_window import fmt_time
-        ops = "".join(f"<li>{op.display_name()} – {w.library.get(op.tool_id).name}</li>"
-                      for op in w.project.operations)
-        warn = "".join(f"<li style='color:{col('warn')}'>{m}</li>"
-                       for msgs in w.panel.warnings.values() for m in msgs)
-        self.done_info.setText(
-            f"Fräsningen tar ungefär <b>{fmt_time(total)}</b>.<ol>{ops}</ol>"
-            + (f"<b>Bra att veta:</b><ul>{warn}</ul>" if warn else ""))
-        return True
 
     def _simulate(self):
         self.win.tabs.setCurrentWidget(self.win.simview)
