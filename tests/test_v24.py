@@ -384,3 +384,93 @@ def test_even_surface_adds_cross_lines_on_slopes():
     assert along_y
     assert out["xs"][1] < out["xw"][1] * 0.85                # lägre kammar på sluttningarna
     assert out["xs"][2] > -0.05                              # skär inte in i ytan
+
+
+# ------------------------------------------------------------- 2.4.1: delar och skaft
+def _two_parts(tmp_path, gap=True):
+    trimesh = pytest.importorskip("trimesh")
+    from cnccam.model3d import load_stl
+    box = trimesh.creation.box((30, 30, 10))
+    box.apply_translation((15, 15, 5))
+    ring = trimesh.creation.annulus(4, 7, 10)
+    ring.apply_translation((45, 15, 5))
+    path = tmp_path / "delar.stl"
+    trimesh.util.concatenate([box, ring]).export(path)
+    return load_stl(path)
+
+
+def _run_3d(model, tool_id="flat2", directions=(("rough3d", "x"), ("finish3d", "xw"))):
+    from cnccam.project import Operation, Project, Stock
+    from cnccam.simulation import HeightMap, build_steps
+    from cnccam.toolpath3d import generate_3d
+    from cnccam.tools import default_tools
+    tool = {t.id: t for t in default_tools()}[tool_id]
+    p = Project(stock=Stock(71, 40, 10))
+    tps = [generate_3d(Operation(k, tool.id, depth=10, direction=d), tool, model, p)
+           for k, d in directions]
+    hm = HeightMap(p.stock, 0.1)
+    for s in build_steps(tps, p.machine.rapid_rate, p.machine.accel, p.machine.limits()):
+        hm.apply(s)
+    return tps, hm
+
+
+def test_no_groove_between_separate_parts(monkeypatch):
+    """Förflyttningar på djupet mellan två delar skar ett spår genom materialet
+    mellan dem (Per-Olofs trappa: mellan cirkeln och fyrkanten). Allt som
+    skär under ovansidan ska ligga inom området som grovfräsningen tar bort."""
+    import numpy as np
+    from shapely.geometry import Point, box
+    from cnccam import toolpath3d as t3
+    from cnccam.model3d import Grid
+    from cnccam.project import FINISH3D, Operation, Project
+    from cnccam.toolpath import RAPID
+    from cnccam.tools import default_tools
+    g = Grid(71, 40, 0.1)
+    X, Y = np.meshgrid(g.xs, g.ys)
+    # Två låga delar med branta sidor och ett mellanrum där materialet står kvar
+    frame = box(4, 4, 30, 36)
+    disk = Point(56, 20).buffer(10)
+    H = np.full(X.shape, -10.0)
+    H[(X > 4) & (X < 30) & (Y > 4) & (Y < 36)] = -5.0
+    H[np.hypot(X - 56, Y - 20) <= 10] = -5.0
+    monkeypatch.setitem(t3._cache, "outline", frame.union(disk))
+    tool = {t.id: t for t in default_tools()}["flat2"]
+    m = Project().machine
+    for d in ("xw", "w", "x"):
+        op = Operation(FINISH3D, tool.id, depth=10, direction=d)
+        tp = t3.finishing(H, g, tool, op, m)
+        import shapely
+        open_ = shapely.contains_xy(frame.union(disk).buffer(tool.diameter + 1.0), X, Y)
+        prev = tp.moves[0]
+        for mv in tp.moves[1:]:
+            if mv.kind != RAPID and min(mv.z, prev.z) < -0.05:
+                for f in np.linspace(0, 1, 12):
+                    x = prev.x + (mv.x - prev.x) * f
+                    y = prev.y + (mv.y - prev.y) * f
+                    i = min(int(round(x / g.dx)), g.nx - 1)
+                    j = min(int(round(y / g.dy)), g.ny - 1)
+                    assert open_[j, i], (d, prev, mv)
+            prev = mv
+
+
+def test_shank_never_rubs_and_hole_is_cleared(tmp_path):
+    """Djupare än skärlängden med tjockare skaft: banorna låter skaftet vara,
+    och hålet mitt i ringen fräses ut (förr stod en pelare kvar)."""
+    import numpy as np
+    tps, hm = _run_3d(_two_parts(tmp_path))
+    assert not hm.holder, hm.holder
+    assert any("Skaftet" in w for tp in tps for w in tp.warnings)
+    from cnccam.toolpath3d import _cache
+    P = _cache["placed"]
+    cx = float(P[:, :, 0].max()) - 7
+    cy = (float(P[:, :, 1].min()) + float(P[:, :, 1].max())) / 2
+    i = int(np.argmin(np.abs(hm.xs - cx)))
+    j = int(np.argmin(np.abs(hm.ys - cy)))
+    assert hm.z[j, i] < -9                     # mitten av hålet är bortfräst
+
+
+def test_long_flute_reaches_full_depth(tmp_path):
+    """Med en fräs vars skär räcker ändras ingenting och ingen varning ges."""
+    tps, hm = _run_3d(_two_parts(tmp_path), tool_id="flat3175")
+    assert not any("Skaftet" in w for tp in tps for w in tp.warnings)
+    assert min(m.z for m in tps[1].moves) < -9.9

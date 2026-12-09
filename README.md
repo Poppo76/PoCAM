@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.4
+# POcam 2.4.1
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,19 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.4.1 (rättat i 3D-fräsningen):
+- **Inget spår mellan delarna.** När en 3D-modell har flera delar (t.ex. en platta och en
+  cylinder bredvid) kunde finfräsningens höjdkurvor åka från den ena delen till den andra
+  nere på djupet, och skar då ett spår genom materialet som står kvar mellan dem. Nu räknas
+  materialet utanför området runt modellen som orört, och fräsen lyfter över det.
+- **Skaftet gnider inte mot väggarna.** Är banan djupare än fräsens skärlängd och skaftet
+  tjockare än skäret (t.ex. 2 mm-fräs med 3,175 mm skaft och 8 mm skär i 10 mm material) går
+  3D-banorna inte längre så djupt intill höga väggar att skaftet tar i. Området runt modellen
+  görs lite bredare upptill så att skaftet får plats, och en varning säger hur mycket som
+  blir kvar längst ner och vilken skärlängd som behövs.
+- **Hål i modellen fräses ut.** Hålet mitt i en ring räknades som "utanför modellen", och en
+  pelare blev stående i mitten. Nu fräses hål som allt annat inom modellens kontur.
 
 Nytt i 2.4 (ångra, färdig G-kod, ändra under körning och finare 3D-finish):
 - **Ångra och gör om** (*Redigera › Ångra*, **Ctrl+Z**, och *Gör om*, **Ctrl+Y** eller

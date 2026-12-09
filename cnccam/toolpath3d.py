@@ -39,6 +39,57 @@ def tool_contact_map(H: np.ndarray, grid: Grid, tool: Tool, allowance: float = 0
     return C + allowance
 
 
+ROUGH_ALLOWANCE = 0.3   # vad grovfräsningen brukar lämna på väggarna, mm
+
+
+def shank_relief(tool: Tool, depth: float) -> float:
+    """Hur mycket bredare (per sida) området upptill måste vara för att skaftet
+    ska få plats, när det är tjockare än skäret och banan går djupare än
+    skärlängden. 0 = behövs inte."""
+    r = tool.diameter / 2
+    rs = tool.shank_d() / 2
+    if rs <= r + 1e-6 or depth <= tool.flute_len() + 1e-6 or tool.type == VBIT:
+        return 0.0
+    return rs - r + 0.3
+
+
+def shank_warning(tool: Tool, C_before, C_after, depth: float) -> str | None:
+    """Text om skaftet hindrade fräsen från att nå ner någonstans."""
+    lost = (C_after - C_before) > 0.05
+    lost &= C_before < -tool.flute_len()
+    if not lost.any():
+        return None
+    left = float(np.max((C_after - C_before)[lost]))
+    need = math.ceil(min(depth, -float(C_before.min())) + 0.5)
+    return (f"Skaftet på {tool.name} ({tool.shank_d():g} mm) är tjockare än skäret och skäret "
+            f"är bara {tool.flute_len():g} mm långt. Intill höga väggar går fräsen därför inte "
+            f"ända ner (upp till {left:.1f} mm blir kvar längst ner), annars skulle skaftet "
+            f"gnida mot väggen. Välj en fräs med minst {need} mm skärlängd för att nå hela djupet.")
+
+
+def shank_limit(C, H, grid: Grid, tool: Tool, open_mask=None, allowance: float = 0.0) -> np.ndarray:
+    """Lägsta Z för spetsen så att skaftet (ovanför skärlängden) aldrig går ner
+    i material: modellen (H) och, utanför ``open_mask``, orört material
+    (ovansidan, Z 0). Förr kunde skaftet gnida mot väggarna när banan gick
+    djupare än skärlängden. ``allowance``: material som lämnas på väggarna
+    (grovfräsning), som skaftet inte heller får gå in i."""
+    r = tool.diameter / 2
+    if tool.shank_d() / 2 <= r + 1e-6 or tool.type == VBIT:
+        return C
+    # Lite marginal: rutnätet och modellens kanter är inte exakta
+    rs = tool.shank_d() / 2 + max(allowance, 0.0) + max(0.15, grid.dx)
+    fl = tool.flute_len()
+    O = H if open_mask is None else np.where(open_mask, H, 0.0)
+    if float(C.min()) + fl >= float(O.max()) - 1e-6:
+        return C                       # skaftet kommer aldrig ner till materialet
+    ni = int(math.ceil(rs / grid.dx))
+    nj = int(math.ceil(rs / grid.dy))
+    oy, ox = np.mgrid[-nj:nj + 1, -ni:ni + 1]
+    foot = np.hypot(ox * grid.dx, oy * grid.dy) <= rs + 1e-9
+    Cs = ndimage.grey_dilation(O, footprint=foot, mode="nearest") + max(allowance, 0.0) - fl
+    return np.maximum(C, Cs)
+
+
 def _simplify_row(xs, zs, tol=0.005):
     """Ta bort punkter som ligger på en rak linje (färre G-kodrader).
 
@@ -65,7 +116,23 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
     tp = Toolpath(op, tool, op.rpm or tool.rpm)
     C = tool_contact_map(H, grid, tool, op.allowance)
     C = np.maximum(C, -op.depth)
+    # Skaftet: inte ner i modellen eller i materialet utanför grovfräsningens område
+    open_mask = None
+    if getattr(op, "boundary", "model") == "model":
+        open_mask = rough_open_mask(grid, tool, shank_relief(tool, -float(C.min())))
+    # Grovfräsningen lämnar lite material på väggarna, som finfräsen tar uppifrån
+    # och ner. Raderna kan gå djupt innan väggen ovanför är klar: räkna med det.
+    C0 = C
+    C = shank_limit(C, H, grid, tool, open_mask, ROUGH_ALLOWANCE)
+    w = shank_warning(tool, C0, C, op.depth)
+    if w:
+        tp.warnings.append(w)
     C_full = C
+    # Förflyttningar som stannar nere får inte gå genom material som ingen
+    # bearbetning tagit bort (mellan två delar av modellen, utanför området
+    # runt modellen). Förr räknades där med modellens botten, och en
+    # förflyttning på djupet skar ett spår mellan delarna.
+    C_link = link_map(C_full, grid, tool, open_mask)
     zone = None
     if getattr(op, "boundary", "model") == "model":
         zone = model_zone(grid, tool)
@@ -73,7 +140,7 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
             C = np.where(zone, C, np.maximum(C, 0.0))
     direction = getattr(op, "direction", "x") or "x"
     if direction == "p":
-        tp.moves = pencil_finish(H, C_full, grid, tool, op, machine, zone)
+        tp.moves = pencil_finish(H, C_full, grid, tool, op, machine, zone, C_link)
         if not tp.moves:
             tp.warnings.append("Penselbanan hittade inga inre hörn eller dalar som "
                                f"{tool.name} inte når med vanliga linjer.")
@@ -101,12 +168,12 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
         # Med höjdkurvor hoppar linjerna över de branta partierna: där är Z
         # (300 mm/min) flaskhalsen, och höjdkurvorna tar dem ändå
         moves += _raster_finish(C, grid.xs, grid.ys, grid.dy, tool, op, machine, levels=True,
-                                outside=None if zone is None else ~zone, C_true=C_full,
+                                outside=None if zone is None else ~zone, C_true=C_link,
                                 skip=_skip_mask(steep_raw, grid) if direction == "xw" else None,
                                 steep=steep_raw if direction == "xw" else None)
     if direction in ("xw", "w"):
         moves += waterline_finish(C_full, grid, tool, op, machine, steep,
-                                  start=moves[-1] if moves else None)
+                                  start=moves[-1] if moves else None, C_link=C_link)
     if cross:
         # Jämn yta: linjer längs X lämnar högre kammar på sluttningar som lutar
         # i Y-led (avståndet längs ytan blir sidsteget / cos(lutningen)). Där
@@ -117,14 +184,14 @@ def finishing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
         if need.any():
             mv = _raster_finish(C.T, grid.ys, grid.xs, grid.dx, tool, op, machine,
                                 levels=False, skip=~need.T,
-                                outside=None if zone is None else ~zone.T, C_true=C_full.T)
+                                outside=None if zone is None else ~zone.T, C_true=C_link.T)
             for m in mv:
                 m.x, m.y = m.y, m.x
             moves += mv
     if direction in ("y", "xy"):
         # Samma sak med X och Y ombytta. Korsvis: andra riktningen i en passage.
         mv = _raster_finish(C.T, grid.ys, grid.xs, grid.dx, tool, op, machine,
-                            outside=None if zone is None else ~zone.T, C_true=C_full.T,
+                            outside=None if zone is None else ~zone.T, C_true=C_link.T,
                             levels=(direction == "y"))
         for m in mv:
             m.x, m.y = m.y, m.x
@@ -208,7 +275,8 @@ def steep_mask(C, grid: Grid, tool: Tool, deg: float = STEEP_DEG, dilate: bool =
     return ndimage.binary_dilation(m, iterations=k)
 
 
-def waterline_finish(C, grid: Grid, tool: Tool, op, machine, mask=None, start=None) -> list:
+def waterline_finish(C, grid: Grid, tool: Tool, op, machine, mask=None, start=None,
+                     C_link=None) -> list:
     """Höjdkurvor (waterline): fräsen går runt modellen på konstant höjd, nivå för nivå.
 
     Bra på branta väggar, där linjer fram och tillbaka lämnar trappsteg.
@@ -262,7 +330,7 @@ def waterline_finish(C, grid: Grid, tool: Tool, op, machine, mask=None, start=No
                 p = p[::-1]
             p = _simplify_xy(p, 0.005)
             sx, sy = float(p[0][0]), float(p[0][1])
-            link_z = _link_height(C, grid, (b.x, b.y), (sx, sy))
+            link_z = _link_height(C if C_link is None else C_link, grid, (b.x, b.y), (sx, sy))
             if b.z < machine.safe_z - 1e-6 and d_best <= 3 * step and link_z <= max(b.z, z) + 1e-6:
                 b.feed_to(sx, sy, max(b.z, z))     # kort steg: stanna nere
                 b.feed_to(sx, sy, z)
@@ -393,7 +461,7 @@ def _trace(skel: np.ndarray) -> list[list[tuple[int, int]]]:
     return lines
 
 
-def pencil_finish(H, C, grid: Grid, tool: Tool, op, machine, zone=None) -> list:
+def pencil_finish(H, C, grid: Grid, tool: Tool, op, machine, zone=None, C_link=None) -> list:
     """Penselbana: fräsen följer inre hörn och dalar, där den nuddar två ytor.
 
     Görs efter en vanlig finfräsning (gärna med samma eller en mindre kulfräs).
@@ -430,7 +498,7 @@ def pencil_finish(H, C, grid: Grid, tool: Tool, op, machine, zone=None) -> list:
         if q.shape[1] < 3:
             q = p
         sx, sy, sz = (float(v) for v in q[0])
-        link = _link_height(C, grid, (b.x, b.y), (sx, sy))
+        link = _link_height(C if C_link is None else C_link, grid, (b.x, b.y), (sx, sy))
         if b.z < machine.safe_z - 1e-6 and d_best <= 2 * tool.diameter and \
                 link <= max(b.z, sz) + 1e-6:
             b.feed_to(sx, sy, max(b.z, sz))
@@ -832,12 +900,26 @@ def roughing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
     allowance = max(op.allowance, 0.0)
     C = tool_contact_map(H, grid, tool, allowance)
     zone_edge = None
+    relief = shank_relief(tool, min(op.depth, -float(C.min())))
     if getattr(op, "boundary", "model") == "model":
         C_raw = C
-        C = limit_to_model(C, grid, tool)
+        # Djupare än skärlängden med tjockare skaft: området görs bredare
+        # upptill (ner till skärlängden), så att skaftet får plats
+        C = limit_to_model(C, grid, tool, relief)
+        C0 = C
+        C = shank_limit(C, H, grid, tool, rough_open_mask(grid, tool, relief), allowance)
+        w = shank_warning(tool, np.maximum(C0, -op.depth), np.maximum(C, -op.depth), op.depth)
+        if w:
+            tp.warnings.append(w)
         # Ytterkanten av området runt modellen behöver inget eget varv: bara
         # kanter där modellen finns nära (inom två rutor) fräses
         zone_edge = ndimage.maximum_filter(C_raw, size=5, mode="nearest")
+    else:
+        C0 = C
+        C = shank_limit(C, H, grid, tool, None, allowance)
+        w = shank_warning(tool, np.maximum(C0, -op.depth), np.maximum(C, -op.depth), op.depth)
+        if w:
+            tp.warnings.append(w)
     lowest = max(float(C.min()), -op.depth)
     if lowest >= -1e-6:
         tp.warnings.append("Det finns inget att grovfräsa.")
@@ -1150,6 +1232,19 @@ def model_outline():
 _outline_cache: dict = {}
 
 
+def _zone_outline():
+    """Modellens kontur med hålen ifyllda: området där fräsningen runt modellen
+    arbetar. Ett hål i modellen (t.ex. mitt i en ring) är spill som ska fräsas
+    bort; förr räknades det som "utanför modellen" och en pelare stod kvar."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    from .toolpath import polygons_of
+    outline = model_outline()
+    if outline is None or outline.is_empty:
+        return outline
+    return unary_union([Polygon(p.exterior) for p in polygons_of(outline)])
+
+
 def _outline_exact(P):
     import shapely
     xy = P[:, :, :2]
@@ -1198,7 +1293,7 @@ def _outline_raster(P, res: float = 0.1):
 def model_zone(grid: Grid, tool: Tool):
     """Mask: modellens kontur plus en fräsradie (där fräsen får arbeta)."""
     import shapely
-    outline = model_outline()
+    outline = _zone_outline()
     if outline is None or outline.is_empty:
         return None
     zone = outline.buffer(tool.diameter / 2 + 0.5, quad_segs=8)
@@ -1206,16 +1301,44 @@ def model_zone(grid: Grid, tool: Tool):
     return shapely.contains_xy(zone, X, Y)
 
 
-def limit_to_model(C, grid: Grid, tool: Tool):
-    """Sätt allt utanför modellens kontur + en fräsradie till 'luft' (0),
-    så att bara området runt modellen fräses."""
+def link_map(C, grid: Grid, tool: Tool, open_mask=None) -> np.ndarray:
+    """C för förflyttningar: där fräsen skulle nudda material som står kvar
+    (utanför ``open_mask``) får den inte gå under ovansidan."""
+    if open_mask is None or open_mask.all():
+        return C
+    r = tool.diameter / 2
+    ni = int(math.ceil(r / grid.dx))
+    nj = int(math.ceil(r / grid.dy))
+    oy, ox = np.mgrid[-nj:nj + 1, -ni:ni + 1]
+    foot = np.hypot(ox * grid.dx, oy * grid.dy) <= r + 1e-9
+    blocked = ndimage.binary_dilation(~open_mask, structure=foot)
+    return np.where(blocked, np.maximum(C, 0.0), C)
+
+
+def rough_open_mask(grid: Grid, tool: Tool, relief: float = 0.0):
+    """Var grovfräsningen ("Bara runt modellen") tar bort material: fräsens
+    område plus en fräsradie. Utanför står materialet kvar till ovansidan.
+    None = hela materialet (ingen modellkontur)."""
     import shapely
-    outline = model_outline()
+    outline = _zone_outline()
+    if outline is None or outline.is_empty:
+        return None
+    zone = outline.buffer(tool.diameter + ZONE_MARGIN + relief, quad_segs=8)
+    X, Y = np.meshgrid(grid.xs, grid.ys)
+    return shapely.contains_xy(zone, X, Y)
+
+
+def limit_to_model(C, grid: Grid, tool: Tool, relief: float = 0.0):
+    """Sätt allt utanför modellens kontur + en fräsradie till 'luft' (0),
+    så att bara området runt modellen fräses. ``relief``: lika mycket till
+    runt om, för skaftet (se shank_relief)."""
+    import shapely
+    outline = _zone_outline()
     if outline is None or outline.is_empty:
         return C
     # Remsan runt modellen där fräsens centrum får gå: 1 mm (förr 0,5 mm = bara 2–3
     # rutor, som delades upp i småbitar och gav många lyft)
-    zone = outline.buffer(tool.diameter / 2 + ZONE_MARGIN, quad_segs=8)
+    zone = outline.buffer(tool.diameter / 2 + ZONE_MARGIN + relief, quad_segs=8)
     X, Y = np.meshgrid(grid.xs, grid.ys)
     mask = shapely.contains_xy(zone, X, Y)
     return np.where(mask, C, np.maximum(C, 0.0))

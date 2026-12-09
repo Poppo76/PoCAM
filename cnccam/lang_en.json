@@ -1993,6 +1993,10 @@
 [
 "Byt till verktyg {0}. Mät Z igen och tryck Fortsätt.",
 "Change to tool {0}. Measure Z again and press Continue."
+],
+[
+"Skaftet på {0} ({1} mm) är tjockare än skäret och skäret är bara {2} mm långt. Intill höga väggar går fräsen därför inte ända ner (upp till {3} mm blir kvar längst ner), annars skulle skaftet gnida mot väggen. Välj en fräs med minst {4} mm skärlängd för att nå hela djupet.",
+"The shank of {0} ({1} mm) is thicker than the cutter and the flutes are only {2} mm long. Next to tall walls the bit therefore does not go all the way down (up to {3} mm is left at the bottom), otherwise the shank would rub against the wall. Choose a bit with at least {4} mm flute length to reach the full depth."
 ]
 ]
 }
