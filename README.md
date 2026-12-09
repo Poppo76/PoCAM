@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.4.1
+# POcam 2.4.2
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -121,7 +121,7 @@ nollställ X, Y och Z innan du startar G-koden.
 
 ## Funktioner
 
-Nytt i 2.4.1 (laddningsindikator):
+Nytt i 2.4.2 (laddningsindikator):
 - **Snurran visar när POcam arbetar.** En snurrande ring längst ned till höger i
   statusraden, med text om vad som pågår: *Läser in kupol.stl …*, *Förbereder 3D-modellen …*,
   *Öppnar projektet …*, *Förbereder simuleringen …*, *Sparar G-koden …* och så vidare.
@@ -132,6 +132,19 @@ Nytt i 2.4.1 (laddningsindikator):
   den vad som räknas och hur långt det kommit (t.ex. *3D grovfräsning (1 av 3) – 9 %*), och
   knappen **Avbryt beräkningen** stoppar den (du stannar då kvar på sidan). Esc gör samma sak.
 - Även klick i 3D-modellen (ficka, hål eller yta) visar snurran medan ytan analyseras.
+
+Nytt i 2.4.1 (rättat i 3D-fräsningen):
+- **Inget spår mellan delarna.** När en 3D-modell har flera delar (t.ex. en platta och en
+  cylinder bredvid) kunde finfräsningens höjdkurvor åka från den ena delen till den andra
+  nere på djupet, och skar då ett spår genom materialet som står kvar mellan dem. Nu räknas
+  materialet utanför området runt modellen som orört, och fräsen lyfter över det.
+- **Skaftet gnider inte mot väggarna.** Är banan djupare än fräsens skärlängd och skaftet
+  tjockare än skäret (t.ex. 2 mm-fräs med 3,175 mm skaft och 8 mm skär i 10 mm material) går
+  3D-banorna inte längre så djupt intill höga väggar att skaftet tar i. Området runt modellen
+  görs lite bredare upptill så att skaftet får plats, och en varning säger hur mycket som
+  blir kvar längst ner och vilken skärlängd som behövs.
+- **Hål i modellen fräses ut.** Hålet mitt i en ring räknades som "utanför modellen", och en
+  pelare blev stående i mitten. Nu fräses hål som allt annat inom modellens kontur.
 
 Nytt i 2.4 (ångra, färdig G-kod, ändra under körning och finare 3D-finish):
 - **Ångra och gör om** (*Redigera › Ångra*, **Ctrl+Z**, och *Gör om*, **Ctrl+Y** eller

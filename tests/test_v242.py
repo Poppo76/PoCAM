@@ -1,4 +1,4 @@
-"""2.4.1: laddningsindikator (snurran) när POcam läser in filer, räknar banor
+"""2.4.2: laddningsindikator (snurran) när POcam läser in filer, räknar banor
 och när guiden arbetar."""
 from pathlib import Path
 
