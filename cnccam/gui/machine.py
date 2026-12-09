@@ -491,7 +491,19 @@ class MachineWindow(QDialog):
         self._append(f"== Mäter Z med touch plate ({self.plate.value():g} mm)")
 
     # ------------------------------------------------------------ jobb
+    def load_external(self, jobs, name: str):
+        """Färdig G-kod från en fil: jobben är [(sökväg, text, [Toolpath])]."""
+        self.external = name
+        self.jobs = list(jobs)
+        self.job_combo.clear()
+        for i, (p, text, tps) in enumerate(self.jobs, 1):
+            tools = ", ".join(dict.fromkeys(tp.tool.name for tp in tps))
+            self.job_combo.addItem(f"{i}. {p.name} – {tools}")
+        self.job_index = 0
+        self._update_buttons()
+
     def load_jobs(self):
+        self.external = None
         name = "jobb"
         if self.main.project_path:
             name = self.main.project_path.stem
@@ -520,11 +532,15 @@ class MachineWindow(QDialog):
         p, text, tps = self.jobs[i]
         tools = ", ".join(dict.fromkeys(tp.tool.name for tp in tps))
         s = self.main.project.stock
+        if getattr(self, "external", None):
+            stock_q = ("<li>Är materialet ordentligt fast?</li>"
+                       "<li>Är nollpunkten satt där filen har sin X0 Y0 Z0?</li>")
+        else:
+            stock_q = (f"<li>Är materialet ({s.width:g} × {s.height:g} × {s.thickness:g} mm) "
+                       f"ordentligt fast?</li><li>Är nollpunkten satt ({s.origin_text()})?</li>")
         r = QMessageBox.question(
             self, "Starta jobbet",
-            f"<b>{p.name}</b><br>Fräs: <b>{tools}</b><ul>"
-            f"<li>Är materialet ({s.width:g} × {s.height:g} × {s.thickness:g} mm) ordentligt fast?</li>"
-            f"<li>Är nollpunkten satt ({s.origin_text()})?</li>"
+            f"<b>{p.name}</b><br>Fräs: <b>{tools}</b><ul>{stock_q}"
             "<li>Har du skyddsglasögon och är redo att trycka NÖDSTOPP?</li></ul>Starta?")
         if r != QMessageBox.Yes:
             return
@@ -728,7 +744,8 @@ class MachineWindow(QDialog):
                 self.job_combo.setCurrentIndex(nxt)
                 return
             where = ""
-            if self.main.project.probe_reference() is not None and not side:
+            if self.main.project.probe_reference() is not None and not side \
+                    and not getattr(self, "external", None):
                 where = " vid höjdkartans nollpunkt (knappen Mät Z åker dit)"
             self._notice(f"Klart när maskinen stannat. Nästa: {p.name}. Byt till fräs "
                          f"{tools}.{side} Mät Z med touch plate{where} (X och Y ska vara "

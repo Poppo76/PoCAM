@@ -319,12 +319,17 @@ class GrblSim:
         gs = [float(v) for k, v in words if k == "G"]
         ms = [float(v) for k, v in words if k == "M"]
         vals = {k: float(v) for k, v in words if k not in "GM"}
+        # Samma koder som GRBL 1.1 känner till (allt annat ger error:20)
         for g in gs:
-            if g not in (0, 1, 2, 3, 4, 10, 17, 21, 38.2, 53, 54, 90, 91, 94):
+            if g not in (0, 1, 2, 3, 4, 10, 17, 18, 19, 20, 21, 28, 28.1, 30, 30.1, 38.2,
+                         38.3, 38.4, 38.5, 40, 43.1, 49, 53, 54, 55, 56, 57, 58, 59, 61,
+                         80, 90, 91, 91.1, 92, 92.1, 93, 94):
                 return 20
         for m in ms:
-            if m not in (0, 1, 2, 3, 4, 5, 8, 9, 30):
+            if m not in (0, 1, 2, 3, 4, 5, 8, 9, 30, 56):
                 return 20
+        if 28 in gs or 30 in gs:
+            return 0                # hemläge: simuleras inte (rörelsen hoppas över)
         if "F" in vals:
             self.feed_set = vals["F"]
         if "S" in vals:
@@ -387,7 +392,14 @@ class GrblSim:
         return 0
 
     def _arc(self, a, b, vals, ccw):
-        cx, cy = a[0] + vals.get("I", 0.0), a[1] + vals.get("J", 0.0)
+        if "R" in vals:
+            from .gcodeimport import _r_center
+            c = _r_center(a[0], a[1], b[0], b[1], vals["R"], not ccw)
+            if c is None:
+                return None
+            cx, cy = c
+        else:
+            cx, cy = a[0] + vals.get("I", 0.0), a[1] + vals.get("J", 0.0)
         r0 = math.hypot(a[0] - cx, a[1] - cy)
         r1 = math.hypot(b[0] - cx, b[1] - cy)
         if abs(r0 - r1) > 0.005 and abs(r0 - r1) > 0.001 * r0:

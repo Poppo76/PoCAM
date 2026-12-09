@@ -323,7 +323,11 @@ class Project:
 
     @staticmethod
     def load(path: str | Path) -> "Project":
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        return Project.from_json(Path(path).read_text(encoding="utf-8"))
+
+    @staticmethod
+    def from_json(text: str) -> "Project":
+        d = json.loads(text)
         p = Project()
         p.stock = Stock(**d.get("stock", {}))
         p.machine = Machine(**d.get("machine", {}))

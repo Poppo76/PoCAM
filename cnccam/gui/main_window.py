@@ -53,6 +53,8 @@ def _center(shapes):
             (min(v[1] for v in b) + max(v[3] for v in b)) / 2)
 
 
+GCODE_GLOB = "*.nc *.gcode *.ngc *.tap *.cnc *.gc"
+GCODE_EXT = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".gc")
 GERBER_GLOB = "*.gbr *.gtl *.gbl *.gko *.gm1 *.gml *.drl *.xln *.exc"
 
 
@@ -182,6 +184,14 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._geom_version = 0          # ökas när ritning, modell eller material ändras
         self._gen_sigs: dict = {}       # signaturer för banorna som visas
         self._dirty = False
+        # Ångra/gör om: projektet sparas en kort stund efter varje ändring
+        from ..history import History
+        self.history = History()
+        self._restoring = False
+        self._undo_timer = QTimer(self)
+        self._undo_timer.setSingleShot(True)
+        self._undo_timer.setInterval(400)
+        self._undo_timer.timeout.connect(self._checkpoint)
         self._job: GenerateWorker | None = None
         self._job_ok = False
         self.dowel_warnings = []
@@ -202,6 +212,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.set_operations(self.project.operations)
         self._update_title()
         self.refresh_all(fit=True)
+        self.reset_history()
 
     # ------------------------------------------------------------- meny
     def _build_toolbar(self):
@@ -291,12 +302,18 @@ class MainWindow(StlClickMixin, QMainWindow):
         m.addAction(A["clearfile"])
         add(m, "Spara som …", self.save_project_as, "Ctrl+Shift+S")
         add(m, "Öppna kretskort (Gerber) …", self.open_pcb, None, "pcb")
+        add(m, "Öppna G-kod (simulera och skicka) …", lambda: self.open_gcode(), "Ctrl+Shift+O", "simulate")
         m.addSeparator()
         m.addAction(A["export"])
         m.addSeparator()
         add(m, "Avsluta", self.close, "Ctrl+Q")
 
         m = mb.addMenu("Redigera")
+        self.act_undo = add(m, "Ångra", self.undo, "Ctrl+Z")
+        self.act_redo = add(m, "Gör om", self.redo, "Ctrl+Y")
+        self.act_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        m.aboutToShow.connect(self._update_undo_actions)
+        m.addSeparator()
         m.addMenu(self.select_menu)
         self.select_menu.setTitle("Markera")
         m.addSeparator()
@@ -611,6 +628,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.set_operations(self.project.operations)
         self._update_title()
         self.refresh_all(fit=True)
+        self.reset_history()
 
     def _confirm_discard(self) -> bool:
         if not self.project.operations:
@@ -623,8 +641,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         start = self.settings.value("last_dir", str(Path.home()))
         fn, _ = QFileDialog.getOpenFileName(
             self, "Öppna", start,
-            f"Allt som kan öppnas (*.dxf *.svg *.stl *.cncp *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp {GERBER_GLOB});;"
+            f"Allt som kan öppnas (*.dxf *.svg *.stl *.cncp *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp {GERBER_GLOB} {GCODE_GLOB});;"
             "Ritningar (*.dxf *.svg);;3D-modeller (*.stl);;"
+            f"Färdig G-kod: simulera och skicka ({GCODE_GLOB});;"
             f"Kretskort: Gerber och borrfiler ({GERBER_GLOB});;"
             "Bilder: relief, litofan eller logga (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp);;"
             "Projekt (*.cncp)")
@@ -638,6 +657,8 @@ class MainWindow(StlClickMixin, QMainWindow):
             return self.load_project_file(fn)
         if ext == ".stl":
             return self.load_model_file(fn)
+        if ext in GCODE_EXT:
+            return self.open_gcode(fn)
         from ..pcb import is_gerber_path
         if is_gerber_path(fn) or Path(fn).is_dir():
             return self.open_pcb(fn)
@@ -645,6 +666,42 @@ class MainWindow(StlClickMixin, QMainWindow):
         if ext in IMAGE_EXT:
             return self.open_image(fn)
         return self.load_drawing_file(fn)
+
+    def open_gcode(self, fn: str | None = None) -> bool:
+        """Färdig G-kod (från POcam eller ett annat CAM-program): visa, simulera
+        och skicka den. Projektet som är öppet påverkas inte."""
+        if fn is None:
+            start = self.settings.value("last_dir", str(Path.home()))
+            fn, _ = QFileDialog.getOpenFileName(self, "Öppna G-kod", start,
+                                                f"G-kod ({GCODE_GLOB});;Alla filer (*)")
+            if not fn:
+                return False
+        from .gcodewindow import GcodeWindow
+        try:
+            win = GcodeWindow(self, fn)
+        except Exception as e:
+            QMessageBox.warning(self, "Kunde inte läsa G-koden", str(e))
+            return False
+        self.settings.setValue("last_dir", str(Path(fn).parent))
+        self.gcode_win = win
+        win.show()
+        win.raise_()
+        return True
+
+    def send_external_jobs(self, jobs, name: str):
+        """Skicka färdig G-kod (från fönstret Öppna G-kod) i stället för projektets banor."""
+        from .machine import MachineWindow
+        if getattr(self, "machine_win", None) is None:
+            self.machine_win = MachineWindow(self)
+            self.machine_win.position.connect(self._machine_pos)
+            self.machine_win.probe_map_ready.connect(self._update_status)
+        if self.machine_win.sender.streaming:
+            QMessageBox.information(self, "Ett jobb körs", "Vänta tills jobbet som körs är klart.")
+            return False
+        self.machine_win.load_external(jobs, name)
+        self.machine_win.show()
+        self.machine_win.raise_()
+        return True
 
     def open_pcb(self, fn: str | None = None) -> bool:
         """Kretskortsguiden: Gerber och borrfiler blir ett nytt projekt."""
@@ -1800,6 +1857,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.set_operations(self.project.operations)
         self._update_title()
         self.refresh_all(fit=True)
+        self.reset_history()
         return True
 
     def save_project(self):
@@ -2266,7 +2324,86 @@ class MainWindow(StlClickMixin, QMainWindow):
     def _signatures(self) -> dict:
         return jobs.signatures(self.project, self.library, self._geom_version)
 
+    # ------------------------------------------------------------- ångra
+    def _history_token(self):
+        """Den inlästa filen: byts den börjar historiken om."""
+        return (id(self.project), id(self.raw_drawing), id(self.model))
+
+    def _checkpoint(self):
+        """Spara läget i historiken (anropas en kort stund efter en ändring)."""
+        if getattr(self, "_restoring", False) or not hasattr(self, "history"):
+            return
+        self._undo_timer.stop()
+        try:
+            self.history.record(self.project.to_json(), self._history_token())
+        except Exception:
+            return
+        self._update_undo_actions()
+
+    def reset_history(self):
+        """Inget att ångra (nytt projekt, öppnat projekt eller ny fil)."""
+        if hasattr(self, "history"):
+            self._undo_timer.stop()
+            self.history.reset(self.project.to_json(), self._history_token())
+            self._update_undo_actions()
+
+    def _update_undo_actions(self):
+        if hasattr(self, "act_undo"):
+            self.act_undo.setEnabled(self.history.can_undo())
+            self.act_redo.setEnabled(self.history.can_redo())
+
+    def undo(self) -> bool:
+        """Ångra senaste ändringen (Ctrl+Z)."""
+        if self.generating:
+            self.statusBar().showMessage("Vänta tills banorna är beräknade, eller tryck Avbryt.", 5000)
+            return False
+        self._checkpoint()           # en ändring som inte hunnit sparas ska gå att ångra
+        state = self.history.undo()
+        if state is None:
+            self.statusBar().showMessage("Det finns inget att ångra.", 4000)
+            return False
+        self._restore_state(state)
+        self.statusBar().showMessage("Ångrade (Ctrl+Y gör om).", 4000)
+        return True
+
+    def redo(self) -> bool:
+        """Gör om det som ångrades (Ctrl+Y eller Ctrl+Shift+Z)."""
+        if self.generating:
+            return False
+        self._checkpoint()
+        state = self.history.redo()
+        if state is None:
+            self.statusBar().showMessage("Det finns inget att göra om.", 4000)
+            return False
+        self._restore_state(state)
+        self.statusBar().showMessage("Gjorde om.", 4000)
+        return True
+
+    def _restore_state(self, state: str):
+        """Lägg tillbaka ett sparat läge. Den inlästa filen (ritning, modell)
+        är densamma, så bara projektets egna värden byts."""
+        self._restoring = True
+        try:
+            p = Project.from_json(state)
+            self.project.__dict__.update(p.__dict__)
+            self._segments = None        # formernas nummer hör till det sparade läget
+            self.view2d.select_ids([])
+            self._apply_model(rebuild=True)
+            self.panel.set_operations(self.project.operations)
+            self.refresh_all(fit=False)
+        finally:
+            self._restoring = False
+        self._undo_timer.stop()
+        self.history.replace_current(self.project.to_json())
+        self.history.token = self._history_token()
+        self._update_undo_actions()
+
     def _mark_dirty(self):
+        if not getattr(self, "_restoring", False) and hasattr(self, "_undo_timer"):
+            if self.history.token != self._history_token():
+                self._checkpoint()       # ny fil: historiken börjar om från det här läget
+            else:
+                self._undo_timer.start()
         cur = self._signatures()
         gen = self._gen_sigs
         stale = set()

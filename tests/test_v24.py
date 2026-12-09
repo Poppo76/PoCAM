@@ -1,0 +1,208 @@
+"""2.4: ångra/gör om, öppna färdig G-kod, matning och varvtal under körning,
+starta om från en rad, och bättre 3D-finish i hörn."""
+from pathlib import Path
+
+import pytest
+
+from cnccam.history import History
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+# ------------------------------------------------------------- ångra/gör om
+def test_history_basic():
+    h = History(limit=3)
+    h.record("a", 1)
+    assert not h.can_undo()
+    assert h.record("b", 1) and h.record("c", 1)
+    assert not h.record("c", 1)                    # samma läge: inget nytt steg
+    assert h.undo() == "b" and h.undo() == "a" and h.undo() is None
+    assert h.redo() == "b"
+    h.record("x", 1)                               # ny ändring tar bort gör om
+    assert not h.can_redo() and h.undo() == "b"
+
+
+def test_history_limit_and_new_file():
+    h = History(limit=2)
+    for s in "abcd":
+        h.record(s, 1)
+    assert h.undo() == "c" and h.undo() == "b" and h.undo() is None
+    h.record("z", 2)                               # ny fil: börja om
+    assert not h.can_undo() and not h.can_redo()
+
+
+@pytest.fixture
+def win(monkeypatch):
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    if qt.QApplication.instance() is None:
+        pytest.skip("Qt saknas")
+    from cnccam.gui import main_window
+    monkeypatch.setattr(main_window.QMessageBox, "warning", lambda *a, **k: None)
+    monkeypatch.setattr(main_window.QMessageBox, "information", lambda *a, **k: None)
+    w = main_window.MainWindow()
+    yield w
+    w._dirty = False
+    w.close()
+    w.deleteLater()
+
+
+def test_undo_operation_text_and_stock(win):
+    w = win
+    assert w.load_drawing_file(str(ROOT / "examples" / "skylt.dxf"))
+    w._checkpoint()
+    assert not w.history.can_undo()                # ny fil: inget att ångra
+    n_ops = len(w.project.operations)
+    w.view2d.select_ids([0])
+    w.add_operation("profile")
+    w._checkpoint()
+    assert len(w.project.operations) == n_ops + 1
+    op_id = w.project.operations[-1].id
+    w.project.operations[-1].depth = 2.5
+    w.schedule_update()
+    w._checkpoint()
+    w.set_stock_size(150, 120, 8)
+    w._checkpoint()
+    assert w.undo() and w.project.stock.width != 150
+    assert w.project.operations[-1].depth == 2.5
+    assert w.undo() and w.project.operations[-1].depth != 2.5
+    assert w.project.operations[-1].id == op_id
+    assert w.undo() and len(w.project.operations) == n_ops
+    assert w.panel.current() is None or w.panel.current() in w.project.operations
+    assert w.redo() and w.redo() and w.redo()
+    assert w.project.stock.width == 150 and w.project.operations[-1].depth == 2.5
+    assert not w.redo()
+    # Ett nytt projekt kan inte ångras tillbaka till det gamla
+    w._dirty = False
+    w.project_path = None
+    w._confirm_discard = lambda: True
+    w.new_project()
+    assert not w.history.can_undo()
+
+
+def test_undo_drawn_figure_keeps_shape_numbers(win):
+    w = win
+    assert w.load_drawing_file(str(ROOT / "examples" / "skylt.dxf"))
+    n = len(w.drawing.shapes)
+    ids = w.add_figure("rect", 10, 10, 40, 30)
+    w._checkpoint()
+    assert len(w.drawing.shapes) == n + 1
+    w.view2d.select_ids(ids)
+    w.add_operation("pocket")
+    w._checkpoint()
+    assert w.project.operations[-1].shape_ids == ids
+    assert w.undo()                                # bort med fickan
+    assert w.undo()                                # bort med rektangeln
+    assert len(w.drawing.shapes) == n and not w.project.texts
+    assert w.redo() and w.redo()
+    assert len(w.drawing.shapes) == n + 1
+    assert w.project.operations[-1].shape_ids == ids
+
+
+# ------------------------------------------------------------- öppna G-kod
+FUSION = """%
+(T1 D=3.175 CR=0. - ZMIN=-3. - flat end mill)
+(T2 D=1. CR=0. - ZMIN=-6. - flat end mill)
+G90 G94
+G17
+G21
+G28 G91 Z0.
+G90
+T1 M6
+S10000 M3
+G54
+G0 X0. Y0.
+G43 Z15. H1
+G0 Z5.
+G1 Z-1. F300.
+G1 X20. F800.
+G3 X30. Y10. I0. J10.
+G3 X20. Y20. R10.
+G1 X0. Y20.
+G1 X0. Y0.
+G0 Z15.
+G28 G91 Z0.
+G90
+M5
+T2 M6
+S12000 M3
+G0 X10. Y10.
+G43 Z15. H2
+G98 G83 X10. Y10. Z-6. R2. Q2. F100.
+X15.
+G80
+G0 Z15.
+M5
+M30
+%
+"""
+
+
+def test_parse_arcs_tools_and_cycles():
+    from cnccam.gcodeimport import parse
+    from cnccam.toolpath import RAPID
+    p = parse(FUSION)
+    assert p.tool_numbers() == [1, 2]
+    assert p.tool_dia == {1: 3.175, 2: 1.0}
+    b = p.bounds()
+    assert b[0] == pytest.approx(0) and b[3] == pytest.approx(30, abs=0.01)
+    assert b[4] == pytest.approx(20, abs=0.01) and b[2] == pytest.approx(-6)
+    # Bågen G3 från (20, 0) till (30, 10) runt (20, 10): alla punkter på radien 10
+    t1 = p.runs[0].moves
+    arc = [m for m in t1 if m.kind != RAPID and m.x > 20 and m.y < 10 - 1e-6]
+    assert arc and all(abs(((m.x - 20) ** 2 + (m.y - 10) ** 2) ** 0.5 - 10) < 0.011 for m in arc)
+    # Två hål med stegborrning: 3 stick per hål (2 + 2 + 2 mm under R)
+    from cnccam.toolpath import PLUNGE
+    t2 = p.runs[1].moves
+    assert sum(1 for m in t2 if m.kind == PLUNGE) == 2 * 4
+    assert min(m.z for m in t2) == pytest.approx(-6)
+    assert p.cycles == 2
+
+
+def test_inch_and_relative():
+    from cnccam.gcodeimport import parse
+    p = parse("G20 G91\nG0 X1 Y1\nG1 Z-0.1 F10\nG1 X1\n")
+    m = p.runs[0].moves
+    assert m[-1].x == pytest.approx(50.8) and m[-1].z == pytest.approx(-2.54)
+    assert m[-1].f == pytest.approx(254)
+
+
+def test_to_grbl_runs_in_fake_grbl():
+    """Den omgjorda filen ska gå igenom låtsas-GRBL utan fel, en del per verktyg."""
+    from cnccam.gcodeimport import grbl_parts
+    from cnccam.grblsim import GrblSim
+    parts, notes = grbl_parts(FUSION)
+    assert [p.tool_no for p in parts] == [1, 2]
+    assert any("borrcykler" in n for n in notes)
+    for part in parts:
+        from cnccam.sender import Program
+        code = "\n".join(Program.from_text(part.text).lines)
+        assert "G83" not in code and "G43" not in code and "M6" not in code
+        sim = GrblSim(log=lambda *_: None)
+        for ln in part.text.splitlines():
+            from cnccam.sender import clean_line
+            c = clean_line(ln)
+            if c:
+                assert sim._gcode(c) == 0, ln
+    # Del 2 börjar på säker höjd med spindeln igång
+    head = parts[1].text.splitlines()
+    assert "G0 Z15" in head
+    first_cut = next(i for i, h in enumerate(head) if h.startswith("G1 ") or "G83" in h)
+    assert any("M3" in h for h in head[:first_cut])
+
+
+def test_gcode_window_and_send(win, tmp_path):
+    f = tmp_path / "del.nc"
+    f.write_text(FUSION)
+    w = win
+    assert w.open_gcode(str(f))
+    g = w.gcode_win
+    assert len(g.tps) == 2
+    assert g.tool_for(1).diameter == pytest.approx(3.175, abs=0.5)
+    assert g.stock.width == pytest.approx(34, abs=0.01)
+    jobs = g.jobs()
+    assert len(jobs) == 2 and jobs[0][0].name == "del_1_T1.nc"
+    assert w.send_external_jobs(jobs, f.name)
+    mw = w.machine_win
+    assert mw.job_combo.count() == 2 and mw.external == f.name
+    g.close()
+    mw.shutdown()
