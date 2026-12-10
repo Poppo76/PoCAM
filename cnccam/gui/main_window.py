@@ -799,7 +799,7 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def load_model_file(self, fn: str, fit: bool = True) -> bool:
         """Läs in en STL-fil. Modellen hamnar alltid i 1:1 (aldrig skalad eller
-        tillplattad); är den större än materialet görs materialet större.
+        tillplattad), och materialet får modellens storlek plus 5 mm runt om.
 
         ``fit=False``: behåll placeringen och materialet som de är (används när
         bilddialogen redan har ställt in allt)."""
@@ -837,7 +837,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             msg += f" (filen var i {UNIT_NAMES[unit]})"
         msg += f". {self.scale_status()[0]}."
         if grew:
-            msg += " Materialet gjordes större så att modellen ryms: " + ", ".join(grew) + "."
+            msg += " Materialet anpassades efter modellen: " + ", ".join(grew) + "."
         msg += " Klicka på modellen i 3D-fliken för att fräsa en ficka, ett hål eller en yta."
         self.statusBar().showMessage(msg, 12000)
         if fit:
@@ -869,7 +869,7 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def set_model_unit(self, unit: str) -> bool:
         """Byt enhet på den inlästa STL-filen (t.ex. tum → mm). Modellen räknas om
-        i alla led lika mycket, och materialet görs större vid behov."""
+        i alla led lika mycket, och materialet anpassas efter den nya storleken."""
         if self.model is None or unit not in UNITS:
             return False
         pl = self.project.model_placement
@@ -887,14 +887,15 @@ class MainWindow(StlClickMixin, QMainWindow):
         x, y, z = model_size(self.model)
         msg = f"Filen räknas nu i {UNIT_NAMES[unit]}: {x:.1f} × {y:.1f} × {z:.1f} mm."
         if grew:
-            msg += " Materialet gjordes större: " + ", ".join(grew) + "."
+            msg += " Materialet anpassades efter modellen: " + ", ".join(grew) + "."
         self.statusBar().showMessage(msg, 10000)
         return True
 
     def place_model_true_scale(self, margin: float = 5.0) -> list[str]:
         """Lägg en nyss inläst modell i 1:1 mitt på materialet: ingen skalning,
-        inget eget djup, ingen vridning. Materialet görs större (aldrig mindre)
-        så att modellen ryms. Returnerar det som ändrades på materialet."""
+        inget eget djup, ingen vridning. Materialet får modellens storlek plus
+        ``margin`` mm runt om och modellens höjd, så att det inte blir kvar i en
+        storlek från förut. Returnerar det som ändrades på materialet."""
         if self.model is None:
             return []
         pl = self.project.model_placement

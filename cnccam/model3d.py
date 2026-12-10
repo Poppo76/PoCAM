@@ -84,22 +84,29 @@ def guess_unit(size) -> str | None:
     return None
 
 
-def stock_for_model(stock, size, margin: float = 5.0):
-    """Gör materialet så stort att modellen ryms i 1:1 (modellen skalas aldrig).
+def stock_for_model(stock, size, margin: float = 5.0, grow_only: bool = False):
+    """Gör materialet lika stort som modellen i 1:1 (modellen skalas aldrig).
 
-    Bredd och längd får ``margin`` mm runt om, tjockleken blir minst modellens
-    höjd (avrundad uppåt till 0,5 mm). Materialet krymps aldrig. Returnerar en
-    lista med det som ändrades, som text."""
+    Bredd och längd blir modellens plus ``margin`` mm runt om, tjockleken blir
+    modellens höjd (avrundad uppåt till 0,5 mm). Det gäller åt båda hållen, så
+    att materialet alltid följer den nya modellen och inte blir kvar i en
+    gammal storlek. Med ``grow_only`` görs materialet bara större, aldrig
+    mindre. Returnerar en lista med det som ändrades, som text."""
     x, y, z = (float(v) for v in size)
+    w = float(math.ceil(x + 2 * margin - 1e-9))
+    h = float(math.ceil(y + 2 * margin - 1e-9))
+    t = max(0.5, math.ceil(z * 2 - 1e-9) / 2)
+    if grow_only:
+        w, h, t = max(w, stock.width), max(h, stock.height), max(t, stock.thickness)
     changed = []
-    if x + 2 * margin > stock.width:
-        stock.width = float(math.ceil(x + 2 * margin))
+    if abs(w - stock.width) > 1e-6:
+        stock.width = w
         changed.append(f"bredd {stock.width:g} mm")
-    if y + 2 * margin > stock.height:
-        stock.height = float(math.ceil(y + 2 * margin))
+    if abs(h - stock.height) > 1e-6:
+        stock.height = h
         changed.append(f"längd {stock.height:g} mm")
-    if z > stock.thickness + 1e-6:
-        stock.thickness = math.ceil(z * 2 - 1e-9) / 2
+    if abs(t - stock.thickness) > 1e-6:
+        stock.thickness = t
         changed.append(f"tjocklek {stock.thickness:g} mm")
     return changed
 
