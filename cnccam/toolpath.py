@@ -420,6 +420,24 @@ def tab_intervals(length: float, count: int, width: float) -> list[tuple[float, 
     return [(spacing * (i + 0.5) - width / 2, spacing * (i + 0.5) + width / 2) for i in range(count)]
 
 
+def has_tabs(op) -> bool:
+    """Har profilen hållflikar (antal eller flikavstånd)?"""
+    return op.tabs > 0 or float(getattr(op, "tab_spacing", 0.0) or 0.0) > 0
+
+
+def tab_count(op, pts) -> int:
+    """Antal flikar på en kontur: ``op.tabs``, eller fler med flikavstånd (2.5):
+    minst en flik per ``tab_spacing`` mm, så att stora delar hålls lika säkert
+    som små. Med flikavstånd blir det alltid minst 2 flikar."""
+    n = max(int(op.tabs), 0)
+    sp = float(getattr(op, "tab_spacing", 0.0) or 0.0)
+    if sp > 0:
+        p = np.asarray(pts, float)
+        length = float(np.sum(np.hypot(*np.diff(p[:, :2], axis=0).T))) if len(p) > 1 else 0.0
+        n = max(n, 2, int(math.ceil(length / sp - 1e-9)))
+    return n
+
+
 def ring_tab_intervals(pts: np.ndarray, count: int, width: float, positions=(),
                        reach: float = 6.0) -> list[tuple[float, float]]:
     """Flikarnas lägen längs en sluten ring (avstånd från ringens startpunkt).
@@ -814,7 +832,7 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
     from .toolpath3d import shank_relief
     relief_sh = shank_relief(tool, op.depth) if op.side != ON else 0.0
     clear_depth = op.depth - tool.flute_len() + 0.3
-    if op.tabs > 0:
+    if has_tabs(op):
         clear_depth = min(clear_depth, op.depth - op.tab_height)
     n_clear = n_noclear = 0
     for pts, closed, guard in paths:
@@ -826,8 +844,8 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
             pts = start_at_nearest(pts, b.x, b.y)
             tw = op.tab_width + tool.cutting_diameter()
             tab_pos = getattr(op, "tab_positions", None) or ()
-            tabs = ring_tab_intervals(pts, op.tabs, tw, tab_pos, tab_reach) \
-                if op.tabs > 0 else []
+            tabs = ring_tab_intervals(pts, tab_count(op, pts), tw, tab_pos, tab_reach) \
+                if has_tabs(op) else []
             if getattr(op, "lead_in", False) and guard is not None:
                 from .edges import lead_arcs, lead_guards
                 waste, fits = lead_guards(guard[0], guard[1], guard[2], r)
@@ -836,8 +854,8 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
                                  avoid_r=tw / 2 + lead_r + 0.5)
                 if lead is not None:
                     ring_l, arc_in, arc_out = lead
-                    tabs = ring_tab_intervals(ring_l, op.tabs, tw, tab_pos, tab_reach) \
-                        if op.tabs > 0 else []
+                    tabs = ring_tab_intervals(ring_l, tab_count(op, ring_l), tw, tab_pos,
+                                              tab_reach) if has_tabs(op) else []
                     tp.tabs_xy += tab_centers_xy(ring_l, tabs)
                     tp.tab_zones += tab_bodies(ring_l, tabs, r, tab_top)
                     _profile_lead(op, b, ring_l, arc_in, arc_out, levels, tab_top, tabs)
@@ -1429,6 +1447,18 @@ def display_toolpath(tp: Toolpath, project: Project, flip_z: bool = False) -> To
         x, y = mirror_xy(m.x, m.y, project)
         mv.append(Move(m.kind, x, y, (-t - m.z) if flip_z else m.z, m.f))
     out.moves = mv
+    zones = getattr(tp, "tab_zones", None)
+    if zones:
+        import shapely
+
+        def _mir(c):
+            c = np.array(c, float)
+            if project.flip_axis == "x":
+                c[:, 1] = project.stock.height - c[:, 1]
+            else:
+                c[:, 0] = project.stock.width - c[:, 0]
+            return c
+        out.tab_zones = [(shapely.transform(poly, _mir), z) for poly, z in zones]
     return out
 
 

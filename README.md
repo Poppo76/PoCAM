@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.4.4
+# POcam 2.5
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,31 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.5 (kontroll före körning, hållflikar, planfräsning och smart matning):
+- **Kontroll före körning.** Innan G-koden sparas eller skickas letar POcam efter det som kan
+  förstöra delen eller maskinen: banan når utanför arbetsområdet (3018: 300 × 180 mm, ställs in
+  under CNC-fräs), fräsen eller chucken går in i ett spännjärn, Z-axeln räcker inte, en profil
+  skärs igenom utan hållflikar, fräsen går djupt ner i offerskivan, matningen är högre än
+  maskinens maxfart, och varningarna från banberäkningen. Är allt bra står det bara i
+  statusraden; annars visas en lista med *Avbryt* och *Spara G-kod* (eller *Öppna Skicka*).
+  Anger du var nollpunkten ligger på maskinen (mm från främre vänstra ändläget) kontrolleras
+  varje rörelse åt alla håll. Kör kontrollen när som helst med *Maskin → Kontroll före körning*
+  (F6). Den kan stängas av i fönstret.
+- **Hållflikar syns i ritningen.** Varje flik visas som en orange, randig bro där materialet står
+  kvar, för alla profiler. Flikbredd och flikhöjd syns nu även i enkelt läge, och det nya
+  **Flikavstånd** ger minst en flik per så många mm längs konturen, så att stora delar får fler
+  flikar än små.
+- **Planfräsa offerskivan med ett klick.** *Maskin → Planfräsa offerskivan* gör en fristående
+  fil som fräser offerskivan plan i sicksack med ett varv runt kanten. Den är ifylld med så stor
+  yta som ryms, den största planfräsen och 0,3 mm djup, visar tiden och kan sparas eller skickas
+  direkt till maskinen.
+- **Fler material och smart matning.** Nya material: Hårt trä, Mjuk plast (HDPE) och Mässing.
+  När maskinen inte hinner mata så fort som spånan kräver sänks varvtalet för plast och metall
+  (ner till materialets *lägsta varvtal*), så att fräsen skär i stället för att gnida och smälta.
+  Akryl, HDPE och aluminium ger ett råd om enskärsfräs. Den nya **Materialguiden** (knappen
+  *Skärdata* bredvid materialet) visar varvtal, matning, nedmatning, skärdjup och spåna för alla
+  fräsar, med råd, och kan byta material i hela projektet.
 
 Nytt i 2.4.4 (materialet följer STL-modellen):
 - **Materialet får modellens storlek.** När du läser in en STL blir materialet nu lika stort

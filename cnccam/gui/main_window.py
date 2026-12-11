@@ -162,6 +162,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.add_text.connect(self.add_text)
         self.panel.machine_selected.connect(self.select_machine)
         self.panel.material_selected.connect(self.select_material)
+        self.panel.material_guide.connect(self.show_material_guide)
         self.panel.stock_size_changed.connect(self.set_stock_size)
         for kind, b in self.panel.btn_add.items():
             b.clicked.connect(lambda _=False, k=kind: self.add_operation(k))
@@ -353,6 +354,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         m = mb.addMenu("Projekt")
         for k in ("material", "machine", "model", "tools", "flip", "rotate", "probe"):
             m.addAction(A[k])
+        add(m, "Materialguide (skärdata) …", self.show_material_guide, None, "material")
         m.addSeparator()
         pm = m.addMenu(icon("draw_clamp"), "Placera spännjärn")
         pm.aboutToShow.connect(lambda pm=pm: self._fill_clamp_menu(pm, full=False))
@@ -374,8 +376,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         m.addAction(A["simulate"])
 
         m = mb.addMenu("Maskin")
+        add(m, "Kontroll före körning …", self.show_preflight, "F6", "generate")
         m.addAction(A["send"])
         m.addAction(A["machine"])
+        m.addSeparator()
+        add(m, "Planfräsa offerskivan …", self.surface_spoilboard, None, "pocket")
 
         m = mb.addMenu("Inställningar")
         lm = m.addMenu(icon("language"), "Språk / Language")
@@ -1971,6 +1976,66 @@ class MainWindow(StlClickMixin, QMainWindow):
             self._apply_model()
             self.refresh_all(fit=True)
 
+    # ------------------------------------------------------ kontroll före körning
+    def preflight_enabled(self) -> bool:
+        return str(self.settings.value("preflight", "true")).lower() != "false"
+
+    def run_preflight(self, action: str) -> bool:
+        """Kontroll före körning (2.5). True = fortsätt. Dialogen visas bara när
+        något behöver kontrolleras; annars står resultatet i statusraden."""
+        from ..preflight import INFO, preflight, worst
+        if not self.preflight_enabled():
+            return True
+        findings = preflight(self._shown_toolpaths_all(), self.project)
+        self.last_preflight = findings
+        w = worst(findings)
+        if w in (None, INFO):
+            self.statusBar().showMessage("Kontroll före körning: inga problem hittades.", 6000)
+            return True
+        return self._preflight_prompt(action)
+
+    def _preflight_prompt(self, action: str | None) -> bool:
+        from .preflightdialog import PreflightDialog
+        dlg = PreflightDialog(self._shown_toolpaths_all(), self.project, self, action=action,
+                              settings=self.settings)
+        self.preflight_dialog = dlg
+        try:
+            return bool(dlg.exec())
+        finally:
+            self.preflight_dialog = None
+            self._update_status()
+
+    def show_preflight(self) -> bool:
+        """Menyn: kör kontrollen och visa alltid resultatet."""
+        if not self.ensure_generated():
+            return False
+        return self._preflight_prompt(None)
+
+    def surface_spoilboard(self):
+        """Planfräsa offerskivan (2.5): en egen fil, oberoende av projektet."""
+        from .surfacedialog import SurfaceDialog
+        crashlog.note("Planfräsa offerskivan")
+        dlg = SurfaceDialog(self.project.machine, self.library.tools, self)
+        self.surface_dialog = dlg
+        dlg.exec()
+        self.surface_dialog = None
+
+    def show_material_guide(self):
+        """Materialguiden: skärdata för alla fräsar i ett material (2.5)."""
+        from .materialguide import MaterialGuideDialog
+        dlg = MaterialGuideDialog(self.project, self.library.tools, self)
+        self.material_guide = dlg
+        if dlg.exec() and dlg.chosen:
+            if dlg.chosen != self.project.material:
+                self.project.material = dlg.chosen
+                self._apply_model()
+            self.apply_material_to_all()
+            self.refresh_all()
+            self.statusBar().showMessage(
+                f"Skärdata för {get_material(self.project.material).name.lower()} "
+                "används i alla bearbetningar.", 8000)
+        self.material_guide = None
+
     def apply_material_to_all(self):
         for op in self.project.operations:
             tool = self.library.get(op.tool_id)
@@ -1995,6 +2060,9 @@ class MainWindow(StlClickMixin, QMainWindow):
     def show_machine(self):
         from .machine import MachineWindow
         if not self.ensure_generated():
+            return
+        if any(tp.moves for tp in self._shown_toolpaths_all()) and \
+                not self.run_preflight("Öppna Skicka"):
             return
         if getattr(self, "machine_win", None) is None:
             self.machine_win = MachineWindow(self)
@@ -2331,7 +2399,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         op = self.panel.current()
         stale = set(getattr(self.panel, "stale", set()))
         pts = None
-        if op is not None and op.kind == PROFILE and op.enabled and op.tabs > 0 \
+        from ..toolpath import has_tabs
+        if op is not None and op.kind == PROFILE and op.enabled and has_tabs(op) \
                 and getattr(op, "face", 1) == 1 and op.id not in stale:
             tp = next((t for t in self.toolpaths if t.operation.id == op.id), None)
             if tp is not None:
@@ -2776,6 +2845,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         if not any(tp.moves for tp in self._shown_toolpaths_all()):
             QMessageBox.information(self, "Inget att exportera", "Lägg till en bearbetning först.")
             return
+        if not self.run_preflight("Spara G-kod"):
+            return None
         start = self.settings.value("last_dir", str(Path.home()))
         if self.project_path:
             start = str(self.project_path.with_suffix(".nc"))
