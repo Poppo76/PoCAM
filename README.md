@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.5
+# POcam 2.5.1
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,13 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.5.1 (välj om materialet följer STL-modellen):
+- **Anpassa storleken efter STL-modellen.** Under *Maskin och material* finns en kryssruta
+  under materialets storlek. På (standard): när du läser in en STL får materialet modellens
+  storlek plus 5 mm runt om, och modellens höjd som tjocklek. Av: materialet behåller
+  storleken du har ställt in, och görs bara större om modellen inte ryms i 1:1. Valet sparas
+  i programmet och gäller tills du ändrar det.
 
 Nytt i 2.5 (kontroll före körning, hållflikar, planfräsning och smart matning):
 - **Kontroll före körning.** Innan G-koden sparas eller skickas letar POcam efter det som kan

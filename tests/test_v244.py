@@ -56,3 +56,28 @@ def test_loading_stl_sizes_stock_to_model(win):
     pm = win.placed_model
     assert pm[:, :, 0].min() >= 5 - 0.6 and pm[:, :, 1].min() >= 5 - 0.6
     assert pm[:, :, 2].max() == pytest.approx(0, abs=1e-6)
+
+
+def test_fit_stock_to_stl_can_be_turned_off(win):
+    """2.5.1: kryssrutan Anpassa storleken efter STL-modellen. Av = materialet
+    behåller sin storlek (görs bara större om modellen inte ryms)."""
+    assert win.panel.chk_fit_stl.isChecked()          # på som standard
+    s = win.project.stock
+    try:
+        win.panel.chk_fit_stl.setChecked(False)
+        assert not win.fit_stock_to_stl()
+        s.width, s.height, s.thickness = 300, 250, 40
+        assert win.load_model_file(str(EX / "kupol.stl"))
+        assert (s.width, s.height, s.thickness) == (300, 250, 40)
+        # För litet material görs ändå större, så att modellen ryms i 1:1
+        s.width, s.height, s.thickness = 20, 20, 2
+        assert win.load_model_file(str(EX / "kupol.stl"))
+        assert (s.width, s.height, s.thickness) == (60, 60, 30)
+        assert "gjordes större" in win.statusBar().currentMessage()
+        # På igen: materialet följer modellen
+        win.panel.chk_fit_stl.setChecked(True)
+        s.width, s.height, s.thickness = 300, 250, 40
+        assert win.load_model_file(str(EX / "kupol.stl"))
+        assert (s.width, s.height, s.thickness) == (60, 60, 30)
+    finally:
+        win.set_fit_stock_to_stl(True)
