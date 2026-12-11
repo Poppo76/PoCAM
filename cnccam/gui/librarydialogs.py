@@ -255,6 +255,13 @@ class MaterialLibraryDialog(LibraryDialog):
              None),
             ("rpm", "Varvtal (utan maskin)", ispin(10000, 1000, 60000, 500, " varv/min"), 1,
              "Används bara om ingen maskinprofil finns; annars maskinens maxvarv"),
+            ("min_rpm_frac", "Lägsta varvtal", dspin(100, 20, 100, 5, 0, " % av maxvarvet"), 100,
+             "Smart matning: när maskinen inte hinner mata så fort som spånan kräver\n"
+             "sänks varvtalet hit ner, så att fräsen skär i stället för att gnida.\n"
+             "100 % = sänk aldrig (trä). Plast och aluminium: 60–70 %."),
+            ("best_flutes", "Bästa antal skär", ispin(0, 0, 4, 1, ""), 1,
+             "0 = spelar ingen roll. 1 = programmet tipsar om en enskärsfräs."),
+            ("tips", "Råd", QLineEdit(), 1, "Visas i materialguiden"),
             ("color", "Färg i simuleringen", _ColorButton(), 1, None),
         ]
 

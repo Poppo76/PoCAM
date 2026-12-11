@@ -218,6 +218,9 @@ class Operation:
     tabs: int = 0                # antal hållflikar
     tab_width: float = 4.0
     tab_height: float = 1.0
+    # Flikavstånd (2.5): >0 = minst en flik per så här många mm längs varje kontur
+    # (stora delar får fler flikar, små minst ``tabs``). 0 = bara antalet.
+    tab_spacing: float = 0.0
     # Egna lägen för hållflikarna (x, y), dragna i ritningen. Tom = jämnt fördelade.
     tab_positions: list = field(default_factory=list)
     allowance: float = 0.0       # lämna material att finfräsa, mm
@@ -300,6 +303,9 @@ class Project:
     clamps: list = field(default_factory=list)
     clamp_margin: float = 3.0       # avstånd i sidled (XY) som banorna håller, mm
     clamp_z_margin: float = 3.0     # avstånd ovanför spännjärnen vid förflyttningar, mm
+    # Kontroll före körning (2.5): var nollpunkten (X0 Y0) ligger på maskinen,
+    # [X, Y] mm från maskinens främre vänstra ändläge. None = okänt.
+    origin_on_machine: list | None = None
 
     def probe_reference(self) -> tuple[float, float] | None:
         """Höjdkartans första punkt (där Z nollställdes när kartan mättes), i
@@ -351,7 +357,7 @@ class Project:
         p.operations = [Operation.from_dict(o) for o in d.get("operations", [])]
         for k in ("two_sided", "flip_axis", "dowel_d", "dowel_margin", "dowel_extra",
                   "probe_map", "probe_apply", "pcb", "drawing_rotation",
-                  "clamps", "clamp_margin", "clamp_z_margin"):
+                  "clamps", "clamp_margin", "clamp_z_margin", "origin_on_machine"):
             if k in d:
                 setattr(p, k, d[k])
         # Tvåsidig och Runt om kan inte vara på samtidigt (äldre projekt kunde det)

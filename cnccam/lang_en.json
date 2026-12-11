@@ -1067,7 +1067,93 @@
 "Ritar 3D-vyn …": "Drawing the 3D view …",
 "Tittar på ytan du klickade på …": "Looking at the surface you clicked …",
 "Skapar bearbetningarna …": "Creating the operations …",
-"Avbryt beräkningen": "Cancel calculation"
+"Avbryt beräkningen": "Cancel calculation",
+"Lägsta varvtal": "Lowest spindle speed",
+"Smart matning: när maskinen inte hinner mata så fort som spånan kräver": "Smart feed: when the machine cannot feed as fast as the chip load requires,",
+"sänks varvtalet hit ner, så att fräsen skär i stället för att gnida.": "the spindle speed is lowered down to this, so the bit cuts instead of rubbing.",
+"100 % = sänk aldrig (trä). Plast och aluminium: 60–70 %.": "100 % = never lower it (wood). Plastic and aluminium: 60–70 %.",
+"Bästa antal skär": "Best number of flutes",
+"0 = spelar ingen roll. 1 = programmet tipsar om en enskärsfräs.": "0 = does not matter. 1 = the program suggests a single-flute bit.",
+"Råd": "Advice",
+"Visas i materialguiden": "Shown in the material guide",
+"Materialguide (skärdata) …": "Material guide (cutting data) …",
+"Kontroll före körning …": "Pre-run check …",
+"Kontroll före körning": "Pre-run check",
+"Planfräsa offerskivan …": "Surface the spoilboard …",
+"Planfräsa offerskivan": "Surface the spoilboard",
+"Kontroll före körning: inga problem hittades.": "Pre-run check: no problems found.",
+"används i alla bearbetningar.": "is used in all operations.",
+"Öppna Skicka": "Open Send",
+"Flikavstånd": "Tab spacing",
+"Minst en flik per så här många mm längs konturen. Stora delar får då fler": "At least one tab per this many mm along the contour. Large parts get more",
+"flikar, små minst så många som Hållflikar. Av = bara antalet.": "tabs, small ones at least as many as Holding tabs. Off = just the count.",
+"Flikarna syns som orange broar i ritningen efter Generera.": "The tabs show as orange bridges in the drawing after Generate.",
+"Materialguide: varvtal, matning och skärdjup för alla fräsar i materialet, med råd": "Material guide: spindle speed, feed and depth of cut for all bits in the material, with advice",
+"Hållflik: här står materialet kvar som en bro": "Holding tab: the material stays here as a bridge",
+"Fullt varv. MDF dammar mycket: använd dammsugare.": "Full speed. MDF makes a lot of dust: use a vacuum.",
+"Hårt trä": "Hardwood",
+"Ek, bok, ask, valnöt": "Oak, beech, ash, walnut",
+"Lite mindre skärdjup än furu. Brända kanter: höj matningen.": "A little less depth of cut than pine. Burnt edges: raise the feed.",
+"Limmet sliter på fräsen. Nedfräs (down-cut) ger rena kanter upptill.": "The glue wears the bit. A down-cut bit gives clean top edges.",
+"Smälter om spånan blir för tunn: varvtalet sänks då automatiskt. Ett skär är bäst. Blås bort spånorna.": "Melts if the chip gets too thin: the spindle speed is then lowered automatically. A single flute is best. Blow the chips away.",
+"Mjuk plast": "Soft plastic",
+"HDPE, PE, PP (skärbrädor, lådor)": "HDPE, PE, PP (cutting boards, boxes)",
+"Seg och smälter lätt: stora spånor, ett skär och lägre varv.": "Tough and melts easily: big chips, a single flute and lower speed.",
+"Fort och djupt går bra.": "Fast and deep is fine.",
+"Glasfiberdamm är skadligt: dammsug och andas inte in det.": "Fibreglass dust is harmful: vacuum it and do not breathe it in.",
+"Ett skär, små skärdjup och lite sprit eller WD-40 som kylning. Spänn fast ordentligt.": "A single flute, small depths of cut and a little alcohol or WD-40 as coolant. Clamp it down firmly.",
+"Mässing": "Brass",
+"Mässing och brons (gravyr, små detaljer)": "Brass and bronze (engraving, small parts)",
+"Små skärdjup. Mässing kladdar inte som aluminium, så 2 skär går bra.": "Small depths of cut. Brass does not gum up like aluminium, so 2 flutes are fine.",
+"Jobbet är större än maskinens arbetsområde": "The job is larger than the machine's work area",
+"Banan går utanför maskinens arbetsområde": "The toolpath goes outside the machine's work area",
+"Z-axeln räcker kanske inte": "The Z axis may not reach",
+"Ryms i arbetsområdet": "Fits in the work area",
+"Inga krockar med spännjärnen": "No collisions with the clamps",
+"Lägg till en bearbetning och tryck Generera.": "Add an operation and press Generate.",
+"Profilen går igenom hela materialet. Utan hållflikar kan delen lossna, slå i fräsen och flyga iväg. Lägg till hållflikar (t.ex. 4 st) eller skruva/tejpa fast delen.": "The profile goes through the whole stock. Without holding tabs the part can come loose, hit the bit and fly off. Add holding tabs (e.g. 4) or screw/tape the part down.",
+"Djupt ner i offerskivan": "Deep into the spoilboard",
+"Fräsar offerskivan (spoilboard) plan, så att den ligger exakt i maskinens plan. Då blir djupet lika överallt och genomskärningar går igenom på hela skivan.": "Mills the spoilboard flat, so that it lies exactly in the machine's plane. Then the depth is the same everywhere and through cuts go through across the whole board.",
+"Hela arbetsområdet": "Whole work area",
+"Så stor yta som går med den här fräsen": "As large an area as this bit allows",
+"Yta (X × Y)": "Area (X × Y)",
+"Egen diameter": "Custom diameter",
+"Djup totalt": "Total depth",
+"Hur mycket som fräses bort totalt. 0,2–0,5 mm brukar räcka.": "How much is milled away in total. 0.2–0.5 mm is usually enough.",
+"Djup per varv": "Depth per pass",
+"Sidsteg i procent av fräsens diameter": "Stepover as a percentage of the bit diameter",
+"Rader längs X": "Rows along X",
+"Rader längs Y": "Rows along Y",
+"Ett varv runt kanten sist": "One pass around the edge last",
+"Så gör du:": "How to do it:",
+"1. Sätt en planfräs eller ytfräs i spindeln (ju bredare, desto fortare).": "1. Put a flat end mill or surfacing bit in the spindle (the wider, the faster).",
+"2. Jogga fräsen till ytans främre vänstra hörn och nolla X och Y där.": "2. Jog the bit to the front left corner of the area and zero X and Y there.",
+"3. Nolla Z på offerskivans ovansida (gärna på den högsta punkten).": "3. Zero Z on the top of the spoilboard (preferably at the highest point).",
+"4. Kör filen. Dammsug efteråt, och planfräs igen om några fläckar blev kvar.": "4. Run the file. Vacuum afterwards, and surface again if some spots were left.",
+"Spara G-kod …": "Save G-code …",
+"Spara planfräsningen": "Save the surfacing",
+"Mer än 1,5 mm djupt: offerskivan blir tunn fort. Brukar 0,2–0,5 mm räcka?": "More than 1.5 mm deep: the spoilboard gets thin quickly. Isn't 0.2–0.5 mm usually enough?",
+"Sidsteget är över 90 % av diametern: det blir åsar mellan raderna.": "The stepover is over 90 % of the diameter: there will be ridges between the rows.",
+"Matningen är högre än maskinens maxfart ($110/$111). GRBL kör långsammare.": "The feed is higher than the machine's max rate ($110/$111). GRBL runs slower.",
+"Jag vet var nollpunkten ligger på maskinen": "I know where the origin is on the machine",
+"Mät från maskinens främre vänstra ändläge (där fräsen står längst till vänster och längst fram) till nollpunkten.": "Measure from the machine's front left end position (where the bit is furthest left and furthest forward) to the origin.",
+"Då kontrolleras att banan ryms åt alla håll, inte bara att jobbet är litet nog.": "Then it is checked that the toolpath fits in every direction, not just that the job is small enough.",
+"från vänster/främre ändläge": "from the left/front end position",
+"Kontrollera före varje körning och sparning": "Check before every run and save",
+" ändå": " anyway",
+"Inga problem hittades": "No problems found",
+"Materialguide: skärdata för din maskin": "Material guide: cutting data for your machine",
+"Material:": "Material:",
+"Nedmatning": "Plunge feed",
+"Skärdjup": "Depth of cut",
+"Spåna": "Chip load",
+"varv/min": "rpm",
+"Värdena räknas fram ur materialets spånbelastning, fräsens diameter och antal skär, och begränsas av vad maskinen klarar (maxfart och Z-axelns fart). Börja med ett provspår i spillmaterial.": "The values are calculated from the material's chip load, the bit's diameter and number of flutes, and limited by what the machine can do (max rate and Z axis speed). Start with a test cut in scrap material.",
+"Använd materialet i projektet": "Use the material in the project",
+"Byter projektets material och räknar om matning och skärdjup i alla bearbetningar": "Changes the project's material and recalculates feed and depth of cut in all operations",
+"spindeln klarar det, eller använd en fräs med färre skär.": "the spindle can do it, or use a bit with fewer flutes.",
+"1 sak att kontrollera": "1 thing to check",
+"Tips: en ytfräs (till exempel 22 mm) gör samma jobb på några minuter.": "Tip: a surfacing bit (for example 22 mm) does the same job in a few minutes."
 },
 "templates": [
 [
@@ -2037,6 +2123,130 @@
 [
 "{0} hål är mindre än fräsen (minsta {1} mm): de blir {2} mm. Välj en mindre fräs för dem.",
 "{0} holes are smaller than the bit (smallest {1} mm): they become {2} mm. Choose a smaller bit for them."
+],
+[
+"Skärdata för {0} används i alla bearbetningar.",
+"Cutting data for {0} is used in all operations."
+],
+[
+"Varvtalet sänks till {0} varv/min så att spånan blir {1} mm (annars gnider fräsen).",
+"The spindle speed is lowered to {0} rpm so the chip becomes {1} mm (otherwise the bit rubs)."
+],
+[
+"Spånan blir bara {0} mm. Sänk varvtalet om spindeln klarar det, eller använd en fräs med färre skär.",
+"The chip is only {0} mm. Lower the spindle speed if the spindle can do it, or use a bit with fewer flutes."
+],
+[
+"{0}: en fräs med {1} skär ger bättre spånutkast än {2} skär.",
+"{0}: a bit with {1} flutes clears chips better than {2} flutes."
+],
+[
+"Fräsen rör sig över {0} × {1} mm, men maskinen når bara {2} × {3} mm (ändra under CNC-fräs om måtten är fel). Dela upp jobbet eller använd mindre material.",
+"The bit moves over {0} × {1} mm, but the machine only reaches {2} × {3} mm (change it under CNC machine if the size is wrong). Split the job or use smaller stock."
+],
+[
+"{0} mm för långt åt vänster",
+"{0} mm too far to the left"
+],
+[
+"{0} mm för långt åt höger",
+"{0} mm too far to the right"
+],
+[
+"{0} mm för långt fram",
+"{0} mm too far forward"
+],
+[
+"{0} mm för långt bak",
+"{0} mm too far back"
+],
+[
+"Med nollpunkten där du angett går fräsen {0}. Flytta materialet eller nollpunkten, annars kör maskinen i ändlägena.",
+"With the origin where you entered it, the bit goes {0}. Move the stock or the origin, otherwise the machine runs into its end stops."
+],
+[
+"Från högsta till lägsta punkt är det {0} mm, men Z-axeln rör sig bara {1} mm. Kontrollera att fräsen når ner och kan lyfta tillräckligt.",
+"From the highest to the lowest point it is {0} mm, but the Z axis only moves {1} mm. Check that the bit reaches down and can lift enough."
+],
+[
+"Fräsen rör sig över {0} × {1} mm (X {2} till {3}, Y {4} till {5} från nollpunkten). Ange var nollpunkten ligger på maskinen för en noggrannare kontroll.",
+"The bit moves over {0} × {1} mm (X {2} to {3}, Y {4} to {5} from the origin). Enter where the origin is on the machine for a more thorough check."
+],
+[
+"Fräsen rör sig över {0} × {1} mm (X {2} till {3}, Y {4} till {5} från nollpunkten).",
+"The bit moves over {0} × {1} mm (X {2} to {3}, Y {4} to {5} from the origin)."
+],
+[
+"Krock med spännjärn {0}",
+"Collision with clamp {0}"
+],
+[
+"{0} går in i spännjärnet. Flytta spännjärnet eller ändra bearbetningen.",
+"{0} goes into the clamp. Move the clamp or change the operation."
+],
+[
+"Nära spännjärn {0}",
+"Close to clamp {0}"
+],
+[
+"{0} går närmare än {1} mm.",
+"{0} comes closer than {1} mm."
+],
+[
+"{0}: delen skärs loss utan hållflikar",
+"{0}: the part is cut free without holding tabs"
+],
+[
+"{0} går {1} mm ner i offerskivan under materialet.",
+"{0} goes {1} mm into the spoilboard below the stock."
+],
+[
+"{0}: matningen är för hög",
+"{0}: the feed is too high"
+],
+[
+"{0} mm/min, men maskinen går högst {1} mm/min ($110/$111). GRBL kör långsammare, så tiden blir längre än beräknat.",
+"{0} mm/min, but the machine goes at most {1} mm/min ($110/$111). GRBL runs slower, so the time will be longer than estimated."
+],
+[
+"{0}: varvtalet är högre än spindelns max",
+"{0}: the spindle speed is higher than the spindle's max"
+],
+[
+"{0} varv/min, men spindeln går högst {1}.",
+"{0} rpm, but the spindle goes at most {1}."
+],
+[
+"Ytan plus fräsens diameter ({0} × {1} mm) är större än maskinens arbetsområde ({2} × {3} mm). Fräsens mitt går ut till kanterna, så minska ytan.",
+"The area plus the bit diameter ({0} × {1} mm) is larger than the machine's work area ({2} × {3} mm). The bit's centre goes out to the edges, so make the area smaller."
+],
+[
+"Sparad: {0}",
+"Saved: {0}"
+],
+[
+"{0} problem måste åtgärdas ({1} varningar)",
+"{0} problems must be fixed ({1} warnings)"
+],
+[
+"{0} saker att kontrollera",
+"{0} things to check"
+],
+[
+"{0} ändå",
+"{0} anyway"
+],
+[
+"Ytfräs {0} mm",
+"Surfacing bit {0} mm"
+],
+[
+"{0} problem måste åtgärdas (1 varning)",
+"{0} problems must be fixed (1 warning)"
+],
+[
+"{0} problem måste åtgärdas",
+"{0} problems must be fixed"
 ]
 ]
 }

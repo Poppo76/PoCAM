@@ -97,6 +97,27 @@ class ClampItem(QGraphicsRectItem):
         self.place_handles()
 
 
+def tab_zone_path(toolpaths) -> tuple[QPainterPath, int]:
+    """Alla hållflikars kroppar (tab_zones) som en ritväg, och antalet flikar."""
+    path = QPainterPath()
+    n = 0
+    for tp in toolpaths:
+        for poly, _z in getattr(tp, "tab_zones", None) or []:
+            geoms = getattr(poly, "geoms", None) or [poly]
+            for g in geoms:
+                if g.is_empty or not hasattr(g, "exterior"):
+                    continue
+                pts = list(g.exterior.coords)
+                if len(pts) < 3:
+                    continue
+                path.moveTo(pts[0][0], pts[0][1])
+                for x, y in pts[1:]:
+                    path.lineTo(x, y)
+                path.closeSubpath()
+                n += 1
+    return path, n
+
+
 class TabHandle(QGraphicsRectItem):
     """En hållflik i ritningen. Dra den längs banan för att flytta fliken."""
 
@@ -235,6 +256,7 @@ class DrawingView(QGraphicsView):
         self.scale(4, -4)   # Y uppåt som på maskinen
         self.shape_items: list[ShapeItem] = []
         self.path_items = []
+        self.tab_zone_items = []
         self.tab_items: list[TabHandle] = []
         self._tab_op = None
         self.stock_item = None
@@ -343,6 +365,7 @@ class DrawingView(QGraphicsView):
         self._tab_op = None
         self.shape_items = []
         self.path_items = []
+        self.tab_zone_items = []
         self.clamp_items = []
         self._clamp_drag = None
         self._clamp_resize = None
@@ -435,6 +458,29 @@ class DrawingView(QGraphicsView):
             it.setZValue(500)
             it.setAcceptedMouseButtons(Qt.NoButton)
             self.path_items.append(it)
+        # Förhandsvisning av hållflikarna (2.5): flikens kropp, så bred som fräsen
+        # lämnar den, som en orange bro över banan
+        for it in getattr(self, "tab_zone_items", []):
+            if it.scene() is self.scene_:
+                self.scene_.removeItem(it)
+        self.tab_zone_items = []
+        tabs = tab_zone_path(toolpaths)
+        self.tab_zone_count = tabs[1]
+        if tabs[1]:
+            pen = QPen(QColor(COL_SELECTED), 1.4)
+            pen.setCosmetic(True)
+            brush = QBrush(QColor(COL_SELECTED), Qt.BDiagPattern)
+            it = self.scene_.addPath(tabs[0], pen, brush)
+            it.setZValue(510)
+            it.setToolTip("Hållflik: här står materialet kvar som en bro")
+            it.setAcceptedMouseButtons(Qt.NoButton)
+            self.tab_zone_items.append(it)
+            fill = QColor(COL_SELECTED)
+            fill.setAlpha(70)
+            it2 = self.scene_.addPath(tabs[0], QPen(Qt.NoPen), QBrush(fill))
+            it2.setZValue(509)
+            it2.setAcceptedMouseButtons(Qt.NoButton)
+            self.tab_zone_items.append(it2)
         self.repaint_all()
 
     def set_tabs(self, op_id: str | None, points=()):

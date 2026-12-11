@@ -59,6 +59,7 @@ class OperationPanel(QWidget):
     add_text = Signal()              # användaren vill skriva en text
     machine_selected = Signal(str)   # maskinprofil vald i listrutan
     material_selected = Signal(str)  # material valt i listrutan
+    material_guide = Signal()        # visa materialguiden (skärdata)
     stock_size_changed = Signal(float, float, float)   # bredd, längd, tjocklek (bara projektet)
 
     def __init__(self, library: ToolLibrary, parent=None):
@@ -189,6 +190,8 @@ class OperationPanel(QWidget):
         self.tabs = ispin(0, 0, 50)
         self.tab_width = dspin(4, 0.5, 50, 0.5, 1)
         self.tab_height = dspin(1, 0.1, 50, 0.1, 2)
+        self.tab_spacing = dspin(0, 0, 1000, 10, 0)
+        self.tab_spacing.setSpecialValueText("Av")
         self.stepover = StepoverEdit(40)
         self.peck = dspin(1, 0, 50, 0.5, 2)
         self.passes = ispin(2, 1, 10)
@@ -259,6 +262,10 @@ class OperationPanel(QWidget):
         row("tabs", "Hållflikar", self.tabs, "Små broar som håller kvar delen när den skärs ut")
         row("tab_width", "Flikbredd", self.tab_width)
         row("tab_height", "Flikhöjd", self.tab_height)
+        row("tab_spacing", "Flikavstånd", self.tab_spacing,
+            "Minst en flik per så här många mm längs konturen. Stora delar får då fler\n"
+            "flikar, små minst så många som Hållflikar. Av = bara antalet.\n"
+            "Flikarna syns som orange broar i ritningen efter Generera.")
         row("chamfer_width", "Fasens bredd", self.chamfer_width,
             "Hur bred fasen blir i ovankant. Djupet räknas ut från V-fräsens vinkel.")
         row("direction", "Riktning", self.direction,
@@ -297,7 +304,8 @@ class OperationPanel(QWidget):
         self.form.addRow(self.warn_label)
 
         for w in (self.depth, self.start_depth, self.stepdown, self.feed, self.plunge, self.rpm,
-                  self.allowance, self.tabs, self.tab_width, self.tab_height, self.stepover,
+                  self.allowance, self.tabs, self.tab_width, self.tab_height, self.tab_spacing,
+                  self.stepover,
                   self.peck, self.passes):
             w.valueChanged.connect(self._store)
         for w in (self.side, self.climb, self.direction, self.rest, self.boundary,
@@ -363,7 +371,18 @@ class OperationPanel(QWidget):
         mm.setHorizontalSpacing(8)
         mm.setVerticalSpacing(4)
         mm.addRow(QLabel("CNC-fräs"), self.machine_combo)
-        mm.addRow(QLabel("Material"), self.material_combo)
+        mat_row = QHBoxLayout()
+        mat_row.setContentsMargins(0, 0, 0, 0)
+        mat_row.setSpacing(3)
+        mat_row.addWidget(self.material_combo, 1)
+        self.btn_guide = QPushButton("Skärdata")
+        self.btn_guide.setToolTip("Materialguide: varvtal, matning och skärdjup för alla fräsar "
+                                  "i materialet, med råd")
+        self.btn_guide.clicked.connect(self.material_guide.emit)
+        mat_row.addWidget(self.btn_guide)
+        mat_w = QWidget()
+        mat_w.setLayout(mat_row)
+        mm.addRow(QLabel("Material"), mat_w)
         mm.addRow(QLabel("Storlek"), size_w)
         self.sec_machine = Section("Maskin och material", "machine", mm_w)
         lay.addWidget(self.sec_machine)
@@ -584,6 +603,7 @@ class OperationPanel(QWidget):
         self.tabs.setValue(op.tabs)
         self.tab_width.setValue(op.tab_width)
         self.tab_height.setValue(op.tab_height)
+        self.tab_spacing.setValue(float(getattr(op, "tab_spacing", 0.0) or 0.0))
         self.stepover.set_reference(self._stepover_ref(op))
         self.stepover.set_value(op.stepover or (0.5 if op.kind == ISOLATE else 0.4),
                                 getattr(op, "stepover_mm", None))
@@ -621,6 +641,7 @@ class OperationPanel(QWidget):
         self.rest.setCurrentIndex(idx)
         visible = {
             PROFILE: {"side", "stepdown", "climb", "allowance", "tabs", "tab_width", "tab_height",
+                      "tab_spacing",
                       "feed", "ramp", "ramp_angle", "adapt_feed", "lead_in", "lead_radius",
                       "corner_relief"},
             POCKET: {"stepdown", "stepover", "climb", "allowance", "feed", "ramp", "ramp_angle",
@@ -641,7 +662,8 @@ class OperationPanel(QWidget):
             visible |= {"face"}
         if not self.advanced:
             # Enkelt läge: bara det viktigaste
-            keep = {"tool", "shapes", "side", "depth", "tabs", "chamfer_width", "strategy", "face",
+            keep = {"tool", "shapes", "side", "depth", "tabs", "tab_width", "tab_height",
+                    "chamfer_width", "strategy", "face",
                     "passes", "lead_in", "corner_relief"}
             if getattr(op, "overhang", False):
                 keep |= {"overhang"}
@@ -685,9 +707,11 @@ class OperationPanel(QWidget):
         op.side = self.side.currentData()
         op.climb = self.climb.currentData()
         op.allowance = self.allowance.value()
-        if op.tabs != self.tabs.value():
+        if op.tabs != self.tabs.value() or \
+                float(getattr(op, "tab_spacing", 0.0) or 0.0) != self.tab_spacing.value():
             op.tab_positions = []      # nytt antal: fördela jämnt igen
         op.tabs = self.tabs.value()
+        op.tab_spacing = self.tab_spacing.value()
         op.tab_width = self.tab_width.value()
         op.tab_height = self.tab_height.value()
         self.stepover.set_reference(self._stepover_ref(op))
