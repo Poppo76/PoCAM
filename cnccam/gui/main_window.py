@@ -138,6 +138,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel = OperationPanel(self.library)
         self.panel.set_advanced(self.settings.value("advanced", False, type=bool))
         self.panel.chk_adv.toggled.connect(lambda on: self.settings.setValue("advanced", on))
+        self.panel.chk_fit_stl.setChecked(self.fit_stock_to_stl())
+        self.panel.chk_fit_stl.toggled.connect(self.set_fit_stock_to_stl)
         scroll = QScrollArea()
         scroll.setWidget(self.panel)
         scroll.setWidgetResizable(True)
@@ -842,7 +844,9 @@ class MainWindow(StlClickMixin, QMainWindow):
             msg += f" (filen var i {UNIT_NAMES[unit]})"
         msg += f". {self.scale_status()[0]}."
         if grew:
-            msg += " Materialet anpassades efter modellen: " + ", ".join(grew) + "."
+            msg += ((" Materialet anpassades efter modellen: " if self.fit_stock_to_stl()
+                    else " Materialet gjordes större så att modellen ryms: ")
+                   + ", ".join(grew) + ".")
         msg += " Klicka på modellen i 3D-fliken för att fräsa en ficka, ett hål eller en yta."
         self.statusBar().showMessage(msg, 12000)
         if fit:
@@ -886,21 +890,36 @@ class MainWindow(StlClickMixin, QMainWindow):
             pl.unit = unit
             pl.x = pl.y = None
             self._apply_model()
-            grew = stock_for_model(self.project.stock, model_size(self.placed_model))
+            grew = stock_for_model(self.project.stock, model_size(self.placed_model),
+                                   grow_only=not self.fit_stock_to_stl())
             self._apply_model()
             self.refresh_all(fit=True)
         x, y, z = model_size(self.model)
         msg = f"Filen räknas nu i {UNIT_NAMES[unit]}: {x:.1f} × {y:.1f} × {z:.1f} mm."
         if grew:
-            msg += " Materialet anpassades efter modellen: " + ", ".join(grew) + "."
+            msg += ((" Materialet anpassades efter modellen: " if self.fit_stock_to_stl()
+                    else " Materialet gjordes större så att modellen ryms: ")
+                   + ", ".join(grew) + ".")
         self.statusBar().showMessage(msg, 10000)
         return True
 
+    def fit_stock_to_stl(self) -> bool:
+        """Ska materialet få STL-modellens storlek vid inläsning? (Standard: ja.)
+        Av: materialet behåller sin storlek och görs bara större om modellen
+        inte ryms."""
+        return str(self.settings.value("fit_stock_to_stl", "true")).lower() != "false"
+
+    def set_fit_stock_to_stl(self, on: bool):
+        self.settings.setValue("fit_stock_to_stl", "true" if on else "false")
+        if self.panel.chk_fit_stl.isChecked() != bool(on):
+            self.panel.chk_fit_stl.setChecked(bool(on))
+
     def place_model_true_scale(self, margin: float = 5.0) -> list[str]:
         """Lägg en nyss inläst modell i 1:1 mitt på materialet: ingen skalning,
-        inget eget djup, ingen vridning. Materialet får modellens storlek plus
-        ``margin`` mm runt om och modellens höjd, så att det inte blir kvar i en
-        storlek från förut. Returnerar det som ändrades på materialet."""
+        inget eget djup, ingen vridning. Med "Anpassa storleken efter STL-modellen"
+        (standard) får materialet modellens storlek plus ``margin`` mm runt om och
+        modellens höjd; utan den behålls materialet och görs bara större om
+        modellen inte ryms. Returnerar det som ändrades på materialet."""
         if self.model is None:
             return []
         pl = self.project.model_placement
@@ -912,7 +931,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         pl.depth = 0.0
         if getattr(pl, "rotary", False):
             return []                 # Runt om: stången ställs in under Runt om
-        return stock_for_model(self.project.stock, model_size(self.model), margin)
+        return stock_for_model(self.project.stock, model_size(self.model), margin,
+                               grow_only=not self.fit_stock_to_stl())
 
     # Äldre namn (modellen skalas inte längre om, den läggs i 1:1)
     fit_model_to_stock = place_model_true_scale

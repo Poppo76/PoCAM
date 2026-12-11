@@ -384,6 +384,13 @@ class OperationPanel(QWidget):
         mat_w.setLayout(mat_row)
         mm.addRow(QLabel("Material"), mat_w)
         mm.addRow(QLabel("Storlek"), size_w)
+        self.chk_fit_stl = QCheckBox("Anpassa storleken efter STL-modellen")
+        self.chk_fit_stl.setChecked(True)
+        self.chk_fit_stl.setToolTip(
+            "På: när du läser in en STL får materialet modellens storlek plus 5 mm runt om, "
+            "och modellens höjd som tjocklek.\nAv: materialet behåller storleken du har "
+            "ställt in. Det görs bara större om modellen inte ryms.")
+        mm.addRow(QLabel(""), self.chk_fit_stl)
         self.sec_machine = Section("Maskin och material", "machine", mm_w)
         lay.addWidget(self.sec_machine)
 

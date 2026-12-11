@@ -1,5 +1,7 @@
 {
 "statics": {
+"Anpassa storleken efter STL-modellen": "Fit the size to the STL model",
+"På: när du läser in en STL får materialet modellens storlek plus 5 mm runt om, och modellens höjd som tjocklek.\nAv: materialet behåller storleken du har ställt in. Det görs bara större om modellen inte ryms.": "On: when you load an STL the stock gets the model's size plus 5 mm all around, and the model's height as thickness.\nOff: the stock keeps the size you set. It is only made larger if the model does not fit.",
 "Tvåsidig: materialet vänds till sida 2, som när du vänder det över styrstiften.\nAv: materialet ligger still och fräsen kommer underifrån på sida 2.": "Two-sided: the stock is flipped to side 2, as when you flip it over the dowel pins.\nOff: the stock stays put and the bit comes from below on side 2.",
 "Runt om är påslaget. Det stängs av när du slår på tvåsidig fräsning (bara det ena går åt gången).": "All around is on. It is turned off when you turn on two-sided milling (only one at a time).",
 "Tvåsidig fräsning är påslagen. Den stängs av när du slår på Runt om (bara det ena går åt gången).": "Two-sided milling is on. It is turned off when you turn on All around (only one at a time).",
