@@ -385,7 +385,6 @@
 "Bara runt modellen: fräsen jobbar inom modellens kontur plus en fräsradie, och lämnar resten för en utskärning. Hela materialet: allt fräses ner.": "Only around the model: the bit works inside the model contour plus one bit radius, and leaves the rest for a cut-out. Whole stock: everything is milled down.",
 "Fräsen går snett ner längs banan i stället för rakt ner. Skonsamt för fräsen och maskinen.": "The bit goes down at an angle along the path instead of straight down. Gentle on the bit and the machine.",
 "Högre matning där fräsen bara tar en smal remsa (annars gnider den och blir\nvarm), lägre där den plötsligt går i fullt spår. Gäller planfräsar. Gränserna\nställs in under Material och maskin.": "Higher feed where the bit only takes a narrow strip (otherwise it rubs and gets\nhot), lower where it suddenly goes into a full slot. Applies to flat end mills. The limits\nare set under Material and machine.",
-"Fräs bara hörnen som ett större verktyg inte kom åt. Lägg den här fickan efter fickan med det större verktyget.": "Mill only the corners that a larger tool could not reach. Put this pocket after the pocket with the larger tool.",
 "Lyft ur hålet efter så här många mm för att få bort spånor (0 = borra i ett svep)": "Lift out of the hole after this many mm to clear chips (0 = drill in one go)",
 "CNC-fräsen. Ändra eller lägg till under CNC-fräs i verktygsfältet.": "The CNC mill. Change or add under CNC mill in the toolbar.",
 "Materialet. Matning och skärdjup räknas ut efter det. Storlek och tjocklek ställs in under Material.": "The material. Feed and depth of cut are calculated from it. Size and thickness are set under Material.",
@@ -1155,7 +1154,16 @@
 "Byter projektets material och räknar om matning och skärdjup i alla bearbetningar": "Changes the project's material and recalculates feed and depth of cut in all operations",
 "spindeln klarar det, eller använd en fräs med färre skär.": "the spindle can do it, or use a bit with fewer flutes.",
 "1 sak att kontrollera": "1 thing to check",
-"Tips: en ytfräs (till exempel 22 mm) gör samma jobb på några minuter.": "Tip: a surfacing bit (for example 22 mm) does the same job in a few minutes."
+"Tips: en ytfräs (till exempel 22 mm) gör samma jobb på några minuter.": "Tip: a surfacing bit (for example 22 mm) does the same job in a few minutes.",
+"Fräs bara det som ett större verktyg inte kom åt: hörnen i en ficka, och\nmellanrummen mellan delar som låg för nära varandra i en profil. Lägg den\nhär bearbetningen efter den med det större verktyget.": "Mill only what a larger tool could not reach: the corners of a pocket, and\nthe gaps between parts that were too close together in a profile. Put this\noperation after the one with the larger tool.",
+"Fräs mellanrummen med en mindre fräs…": "Cut the gaps with a smaller bit…",
+"En fräs kan inte gå in i ett mellanrum som är smalare än sin diameter.\nLägger till en profil med en mindre fräs direkt efter den här, som bara\nfräser där den här fräsen inte kom åt. Du byter fräs mellan dem.": "A bit cannot enter a gap narrower than its diameter.\nAdds a profile with a smaller bit right after this one, which only\ncuts where this bit could not reach. You change bits between them.",
+"Ingen mindre fräs": "No smaller bit",
+"Lägg till en mindre planfräs (t.ex. 0,5 eller 0,8 mm) under Verktyg och tryck på knappen igen, eller flytta isär delarna.": "Add a smaller flat end mill (e.g. 0.5 or 0.8 mm) under Tools and press the button again, or move the parts apart.",
+"Vilken fräs ska fräsa mellanrummen?": "Which bit should cut the gaps?",
+"Fräs mellanrummen": "Cut the gaps",
+"Mellanrum": "Gaps",
+"Restmaterial: inga slutna former att fräsa runt.": "Rest material: no closed shapes to cut around."
 },
 "templates": [
 [
@@ -2119,8 +2127,8 @@
 "In the tool library, {0} ({1} mm flutes) reaches the full depth: choose it in the operation."
 ],
 [
-"{0} delar ligger närmare varandra än fräsens diameter ({1} mm) och fräses ut tillsammans: mellanrummet mellan dem blir kvar. Flytta isär dem eller välj en mindre fräs.",
-"{0} parts are closer to each other than the bit's diameter ({1} mm) and are cut out together: the gap between them is left. Move them apart or choose a smaller bit."
+"{0} delar ligger närmare varandra än fräsens diameter ({1} mm) och fräses ut tillsammans: mellanrummet mellan dem blir kvar. Fräs det med en mindre fräs (knappen nedan) eller flytta isär delarna.",
+"{0} parts are closer to each other than the bit's diameter ({1} mm) and are cut out together: the gap between them is left. Cut it with a smaller bit (the button below) or move the parts apart."
 ],
 [
 "{0} hål är mindre än fräsen (minsta {1} mm): de blir {2} mm. Välj en mindre fräs för dem.",
@@ -2249,6 +2257,26 @@
 [
 "{0} problem måste åtgärdas",
 "{0} problems must be fixed"
+],
+[
+"En fräs kan inte gå in i ett mellanrum som är smalare än sin diameter ({0} mm). Mellanrummen kräver därför en mindre fräs.",
+"A bit cannot enter a gap narrower than its diameter ({0} mm). The gaps therefore need a smaller bit."
+],
+[
+"Det smalaste mellanrummet är {0} mm.",
+"The narrowest gap is {0} mm."
+],
+[
+"Det smalaste mellanrummet ({0} mm) är smalare än fräsen ({1} mm): där blir lite material kvar.",
+"The narrowest gap ({0} mm) is narrower than the bit ({1} mm): a little material is left there."
+],
+[
+"Restmaterial efter Ø{0} mm: fräsen i den här profilen måste vara mindre. Hela profilen fräses.",
+"Rest material after Ø{0} mm: the bit in this profile must be smaller. The whole profile is cut."
+],
+[
+"Fräsen Ø{0} mm kom åt allt – inga mellanrum att fräsa.",
+"The Ø{0} mm bit reached everything – no gaps to cut."
 ]
 ]
 }
