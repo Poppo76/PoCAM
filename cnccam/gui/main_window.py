@@ -162,6 +162,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.current_changed.connect(self._op_selected)
         self.panel.use_selection.connect(self._use_selection)
         self.panel.add_text.connect(self.add_text)
+        self.panel.cut_gaps.connect(self.add_gap_pass)
         self.panel.machine_selected.connect(self.select_machine)
         self.panel.material_selected.connect(self.select_material)
         self.panel.material_guide.connect(self.show_material_guide)
@@ -2406,6 +2407,65 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d.highlight_op_shapes(op.shape_ids)
         self.panel.refresh_list()
         self.schedule_update()
+
+    def add_gap_pass(self, op):
+        """Lägg till en profil med en mindre fräs efter ``op``, som fräser
+        mellanrummen mellan delar som låg närmare varandra än fräsen i ``op``.
+
+        En fräs kan inte komma in i ett mellanrum som är smalare än sin
+        diameter, så det krävs en mindre fräs. Den nya profilen har
+        "Restmaterial efter" satt till den stora fräsen: den följer varje dels
+        kontur men bara där det finns material kvar."""
+        from dataclasses import replace
+        from ..toolpath import narrowest_gap, shape_polygon
+        big = self.library.get(op.tool_id)
+        if big is None or self.drawing is None:
+            return None
+        big_d = big.cutting_diameter()
+        smaller = sorted((t for t in self.library.tools
+                          if t.type != VBIT and t.cutting_diameter() < big_d - 1e-6),
+                         key=lambda t: t.cutting_diameter())
+        if not smaller:
+            QMessageBox.information(
+                self, "Ingen mindre fräs",
+                f"En fräs kan inte gå in i ett mellanrum som är smalare än sin diameter "
+                f"({big_d:g} mm). Mellanrummen kräver därför en mindre fräs.\n\n"
+                "Lägg till en mindre planfräs (t.ex. 0,5 eller 0,8 mm) under Verktyg och "
+                "tryck på knappen igen, eller flytta isär delarna.")
+            return None
+        shapes = self.drawing.shapes
+        polys = [shape_polygon(shapes[i]) for i in op.shape_ids
+                 if 0 <= i < len(shapes) and shapes[i].closed]
+        gap = narrowest_gap(polys, big_d)
+        # Störst möjliga fräs som ryms i det smalaste mellanrummet (snabbast och
+        # tåligast), annars den minsta som finns
+        fits = [t for t in smaller if gap is None or t.cutting_diameter() <= gap - 0.02]
+        tool = fits[-1] if fits else smaller[0]
+        if len(smaller) > 1:
+            from PySide6.QtWidgets import QInputDialog
+            names = [f"{t.name} (Ø{t.cutting_diameter():g} mm)" for t in smaller]
+            text = tr("Vilken fräs ska fräsa mellanrummen?")
+            if gap is not None:
+                text += "\n" + tr(f"Det smalaste mellanrummet är {gap:.2f} mm.")
+            name, ok = QInputDialog.getItem(self, tr("Fräs mellanrummen"), text, names,
+                                            smaller.index(tool), False)
+            if not ok:
+                return None
+            tool = smaller[names.index(name)]
+        new = replace(op, id=Operation(PROFILE, tool.id).id, name="Mellanrum",
+                      shape_ids=list(op.shape_ids), tab_positions=[], lead_in=False,
+                      corner_relief="off", rest_diameter=big_d, enabled=True)
+        apply_tool_defaults(new, tool, self.project.material, self.project.machine)
+        ops = self.project.operations
+        k = ops.index(op) + 1 if op in ops else len(ops)
+        ops.insert(k, new)
+        self.panel.refresh_list(k)
+        self.panel.changed.emit()
+        if gap is not None and tool.cutting_diameter() > gap - 0.02:
+            self.statusBar().showMessage(tr(
+                f"Det smalaste mellanrummet ({gap:.2f} mm) är smalare än fräsen "
+                f"({tool.cutting_diameter():g} mm): där blir lite material kvar."), 8000)
+        return new
 
     def _op_selected(self, op):
         self.view2d.highlight_op_shapes(op.shape_ids if op else [])

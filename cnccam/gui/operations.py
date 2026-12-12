@@ -57,6 +57,7 @@ class OperationPanel(QWidget):
     current_changed = Signal(object) # vald bearbetning (eller None)
     use_selection = Signal(str)      # "replace", "add" eller "remove" med markerade former
     add_text = Signal()              # användaren vill skriva en text
+    cut_gaps = Signal(object)        # fräs mellanrummen mellan nära delar med en mindre fräs
     machine_selected = Signal(str)   # maskinprofil vald i listrutan
     material_selected = Signal(str)  # material valt i listrutan
     material_guide = Signal()        # visa materialguiden (skärdata)
@@ -223,6 +224,15 @@ class OperationPanel(QWidget):
         self.warn_label = QLabel()
         self.warn_label.setWordWrap(True)
         self.warn_label.setStyleSheet(f"color: {col('warn')}")
+        # Profil där nära delar slogs ihop: lägg till en profil med mindre fräs
+        # som fräser mellanrummen (restmaterial efter den här fräsen)
+        self.btn_gaps = QPushButton("Fräs mellanrummen med en mindre fräs…")
+        self.btn_gaps.setToolTip(
+            "En fräs kan inte gå in i ett mellanrum som är smalare än sin diameter.\n"
+            "Lägger till en profil med en mindre fräs direkt efter den här, som bara\n"
+            "fräser där den här fräsen inte kom åt. Du byter fräs mellan dem.")
+        self.btn_gaps.clicked.connect(lambda: self.current() and self.cut_gaps.emit(self.current()))
+        self.btn_gaps.hide()
 
         self.rows = {}
         def row(key, label, w, tip=None):
@@ -294,14 +304,17 @@ class OperationPanel(QWidget):
             "Högre matning där fräsen bara tar en smal remsa (annars gnider den och blir\n"
             "varm), lägre där den plötsligt går i fullt spår. Gäller planfräsar. Gränserna\n"
             "ställs in under Material och maskin.")
-        row("rest", "Restmaterial efter", self.rest, "Fräs bara hörnen som ett större verktyg "
-            "inte kom åt. Lägg den här fickan efter fickan med det större verktyget.")
+        row("rest", "Restmaterial efter", self.rest,
+            "Fräs bara det som ett större verktyg inte kom åt: hörnen i en ficka, och\n"
+            "mellanrummen mellan delar som låg för nära varandra i en profil. Lägg den\n"
+            "här bearbetningen efter den med det större verktyget.")
         row("peck", "Stegborrning", self.peck, "Lyft ur hålet efter så här många mm "
             "för att få bort spånor (0 = borra i ett svep)")
         row("feed", "Matning", self.feed)
         row("plunge", "Matning nedåt", self.plunge)
         row("rpm", "Varvtal", self.rpm)
         self.form.addRow(self.warn_label)
+        self.form.addRow(self.btn_gaps)
 
         for w in (self.depth, self.start_depth, self.stepdown, self.feed, self.plunge, self.rpm,
                   self.allowance, self.tabs, self.tab_width, self.tab_height, self.tab_spacing,
@@ -589,6 +602,7 @@ class OperationPanel(QWidget):
         if op is None:
             self.sec_settings.set_title(tr("Inställningar"))
             self.warn_label.setText("")
+            self.btn_gaps.hide()
             return
         self._loading = True
         self.sec_settings.set_title(tr(f"Inställningar – {OP_NAMES[op.kind]}"))
@@ -650,7 +664,7 @@ class OperationPanel(QWidget):
             PROFILE: {"side", "stepdown", "climb", "allowance", "tabs", "tab_width", "tab_height",
                       "tab_spacing",
                       "feed", "ramp", "ramp_angle", "adapt_feed", "lead_in", "lead_radius",
-                      "corner_relief"},
+                      "corner_relief", "rest"},
             POCKET: {"stepdown", "stepover", "climb", "allowance", "feed", "ramp", "ramp_angle",
                      "rest", "strategy", "adapt_feed", "overhang", "corner_relief"},
             DRILL: {"peck", "stepdown"},
@@ -680,12 +694,27 @@ class OperationPanel(QWidget):
                 keep |= {"boundary"}
             if op.kind == CLEAR_COPPER:
                 keep |= {"allowance"}
+            if op.rest_diameter:
+                keep |= {"rest"}
             visible &= keep
         for key, w in self.rows.items():
             w.setVisible(key in visible)
             self.form.labelForField(w).setVisible(key in visible)
         self.warn_label.setText("\n".join("⚠ " + w for w in self.warnings.get(op.id, [])))
+        self.btn_gaps.setVisible(self.needs_gap_pass(op))
         self._loading = False
+
+    def needs_gap_pass(self, op) -> bool:
+        """Visa knappen för mellanrummen? En profil (inte själv en restprofil) där
+        nära delar slogs ihop, och ingen restprofil efter den här fräsen finns än."""
+        if op is None or op.kind != PROFILE or op.rest_diameter:
+            return False
+        if not any("närmare varandra" in w for w in self.warnings.get(op.id, [])):
+            return False
+        tool = self.lib.get(op.tool_id)
+        dia = tool.cutting_diameter() if tool else 0.0
+        return not any(o.kind == PROFILE and o.enabled and abs(o.rest_diameter - dia) < 1e-6
+                       and set(o.shape_ids) & set(op.shape_ids) for o in self.ops)
 
     def set_advanced(self, on: bool):
         self.advanced = on

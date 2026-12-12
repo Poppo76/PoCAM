@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.5.1
+# POcam 2.6
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,20 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.6 (skär ut delar som ligger tätt, t.ex. bokstäver):
+- **Fräs mellanrummen med en mindre fräs.** Ligger delar i en profil (utsida) närmare varandra
+  än fräsens diameter fräses de ut tillsammans, annars skulle fräsen skära i grannen. En fräs kan
+  aldrig gå in i ett mellanrum som är smalare än sin diameter, så mellanrummet blev kvar. Nu finns
+  knappen **Fräs mellanrummen med en mindre fräs…** under varningen. Den lägger till profilen
+  *Mellanrum* direkt efter, med en mindre planfräs ur verktygsbiblioteket (POcam föreslår den
+  största som ryms i det smalaste mellanrummet) och *Restmaterial efter* den stora fräsen. Den
+  följer varje dels kontur, men bara där material står kvar mellan delarna (och i hål som den
+  stora fräsen inte kom in i), så den går fort. Varje bit börjar ute i spåret som den stora fräsen
+  redan rensat, och mellan mellanrummen går fräsen genom spåret i stället för att lyfta. Med hållflikar får varje mellanrum en flik, så att
+  delarna hänger kvar tills du bryter loss dem. Varningen försvinner när mellanrummen fräses.
+  G-koden får ett verktygsbyte mellan profilerna. Finns ingen mindre fräs säger POcam det.
+- **Restmaterial efter** finns nu även för profiler (avancerat läge).
 
 Nytt i 2.5.1 (välj om materialet följer STL-modellen):
 - **Anpassa storleken efter STL-modellen.** Under *Maskin och material* finns en kryssruta

@@ -156,8 +156,9 @@ def compute(snap: Snapshot) -> Result:
                 warnings[op.id] = tp.warnings
             toolpaths.append(tp)
             end()
-    from .toolpath import protect_tabs
+    from .toolpath import note_gap_passes, protect_tabs
     protect_tabs(toolpaths)           # 3D-banorna får inte fräsa bort flikarna
+    note_gap_passes(toolpaths)        # mellanrummen fräses av en senare profil
     start("Matning efter ingrepp")
     try:
         adapt_feeds(toolpaths, project)
