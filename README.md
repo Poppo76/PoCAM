@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.6.5
+# POcam 2.6.6
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,13 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.6.6 (Runt om):
+- **En profil runt figuren skär inte längre av hållpinnarna.** Profilen följer modellens
+  kontur uppifrån och gick därför rakt igenom pinnarna. Figuren lossnade och försvann i
+  simuleringen (och skulle ha lossnat i maskinen). Nu lyfts profilen över pinnarna, som över en
+  hållflik, och en rad i bearbetningen säger det. Oftast behövs ingen profil vid Runt om:
+  3D grov och 3D fin fräser redan fram figuren från alla sidor.
 
 Nytt i 2.6.5 (Runt om):
 - **Pinnen når alltid figuren.** Med *Från modellens högsta och lägsta punkt* sattes pinnen

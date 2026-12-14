@@ -512,7 +512,6 @@ def protect_tabs(toolpaths: list[Toolpath]) -> None:
     flikarna skulle stå innan (eller efter) profilen kom dit: delen satt inte
     fast. Nu höjs 3D-banan till flikens ovansida där fräsen annars skulle
     skära i en flik. Flikarna bryts loss och putsas som vanligt efteråt."""
-    from shapely import contains_xy
     zones = [(z, getattr(tp.operation, "face", 1)) for tp in toolpaths
              if tp.operation.kind == PROFILE for z in getattr(tp, "tab_zones", [])]
     if not zones:
@@ -528,30 +527,41 @@ def protect_tabs(toolpaths: list[Toolpath]) -> None:
         mine = [((poly.buffer(r), top)) for (poly, top), f in zones if f == face]
         if not mine:
             continue
-        lowest = min(top for _, top in mine)
-        out = [tp.moves[0]]
-        changed = False
-        for m in tp.moves[1:]:
-            a = out[-1]
-            if min(a.z, m.z) >= lowest - 1e-6:
-                out.append(m)
-                continue
-            # Dela långa rörelser så att höjningen följer flikens kant
-            n = max(1, int(math.ceil(math.hypot(m.x - a.x, m.y - a.y) / 0.25)))
-            t = np.linspace(0.0, 1.0, n + 1)[1:]
-            xs, ys, zs = a.x + (m.x - a.x) * t, a.y + (m.y - a.y) * t, a.z + (m.z - a.z) * t
-            zz = zs.copy()
-            for poly, top in mine:
-                inside = contains_xy(poly, xs, ys)
-                zz = np.where(inside, np.maximum(zz, top), zz)
-            if np.allclose(zz, zs):
-                out.append(m)
-                continue
-            changed = True
-            for x, y, z in zip(xs, ys, zz):
-                out.append(Move(m.kind, float(x), float(y), float(z), m.f))
-        if changed:
-            tp.moves = out
+        lift_over(tp, mine)
+
+
+def lift_over(tp: Toolpath, zones) -> bool:
+    """Höj banan till ``top`` där fräsen är inom någon av ``zones`` = [(yta, top)].
+    Ytan ska redan vara utökad med fräsens radie. Returnerar True om något ändrades."""
+    from shapely import contains_xy
+    mine = zones
+    if not mine or not tp.moves:
+        return False
+    lowest = min(top for _, top in mine)
+    out = [tp.moves[0]]
+    changed = False
+    for m in tp.moves[1:]:
+        a = out[-1]
+        if min(a.z, m.z) >= lowest - 1e-6:
+            out.append(m)
+            continue
+        # Dela långa rörelser så att höjningen följer flikens kant
+        n = max(1, int(math.ceil(math.hypot(m.x - a.x, m.y - a.y) / 0.25)))
+        t = np.linspace(0.0, 1.0, n + 1)[1:]
+        xs, ys, zs = a.x + (m.x - a.x) * t, a.y + (m.y - a.y) * t, a.z + (m.z - a.z) * t
+        zz = zs.copy()
+        for poly, top in mine:
+            inside = contains_xy(poly, xs, ys)
+            zz = np.where(inside, np.maximum(zz, top), zz)
+        if np.allclose(zz, zs):
+            out.append(m)
+            continue
+        changed = True
+        for x, y, z in zip(xs, ys, zz):
+            out.append(Move(m.kind, float(x), float(y), float(z), m.f))
+    if changed:
+        tp.moves = out
+    return changed
 
 
 def note_gap_passes(toolpaths: list[Toolpath]) -> None:
@@ -1760,6 +1770,7 @@ def _generate_rotary(project: Project, drawing, library, model) -> list[Toolpath
                 tp.operation = op
             else:
                 tp = generate(op, tool, drawing, project, model)
+                _keep_pins(tp, project, model)
             tp.side = n
             check_tool_reach(tp)
             out.append(tp)
@@ -1785,6 +1796,20 @@ def _generate_rotary(project: Project, drawing, library, model) -> list[Toolpath
                                    f"men stången bara {s.width:g} mm (X): inget blir kvar i "
                                    "ändarna som håller delen. Gör stången längre.")
     return out
+
+
+def _keep_pins(tp: Toolpath, project: Project, model) -> None:
+    """Runt om: en 2D-bearbetning (t.ex. en profil runt figuren) får inte skära
+    av hållpinnarna. Förr skar profilen runt modellens kontur rakt igenom båda
+    pinnarna, figuren lossnade och föll bort i simuleringen. Nu lyfts banan
+    till pinnens ovansida där den korsar en pinne, som över en hållflik."""
+    from .model3d import pin_zones
+    r = tp.tool.diameter / 2 + 0.2
+    zones = [(box.buffer(r), top) for box, top in pin_zones(model, project)]
+    if lift_over(tp, zones):
+        tp.warnings.append("Runt om: banan lyfts över hållpinnarna, så att figuren sitter "
+                           "kvar i stångens ändar. Behövs profilen? 3D-banorna fräser redan "
+                           "fram figuren runt om.")
 
 
 def check_tool_reach(tp: Toolpath, library=None) -> None:

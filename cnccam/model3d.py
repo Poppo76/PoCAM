@@ -276,6 +276,27 @@ def tab_anchors(P: np.ndarray, tab: float) -> list[tuple[float, float, float]]:
     return out
 
 
+def pin_zones(model, project) -> list:
+    """Runt om: hållpinnarna sedda uppifrån i första vyn, som [(rektangel, ovansida)].
+
+    Samma pinnar som läggs i 3D-banornas höjdkarta (toolpath3d.heightmap_for):
+    längs mittlinjen, eller en i varje ände från modellens yttersta spetsar."""
+    from dataclasses import replace
+    from shapely.geometry import box
+    pl = project.model_placement
+    s = project.stock
+    t = float(getattr(pl, "tab", 0.0) or 0.0)
+    if not getattr(pl, "rotary", False) or t <= 0 or model is None:
+        return []
+    if getattr(pl, "tab_at", "center") != "ends":
+        return [(box(-1.0, s.height / 2 - t / 2, s.width + 1.0, s.height / 2 + t / 2),
+                 -s.thickness / 2 + t / 2)]
+    P = place(model, replace(pl, side=0), side_stock(s, pl, 0))
+    (xl, yl, zl), (xr, yr, zr) = tab_anchors(P, t)
+    return [(box(-1.0, yl - t / 2, xl + t / 2, yl + t / 2), zl + t / 2),
+            (box(xr - t / 2, yr - t / 2, s.width + 1.0, yr + t / 2), zr + t / 2)]
+
+
 def _tip_part(T: np.ndarray, near: np.ndarray, tip: int) -> np.ndarray:
     """Trianglarna i änden som hänger ihop (delar hörn) med spetsens triangel.
 
