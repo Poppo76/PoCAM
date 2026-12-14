@@ -36,6 +36,10 @@ RT_HOLD = b"!"
 RT_RESUME = b"~"
 RT_RESET = b"\x18"
 RT_JOG_CANCEL = b"\x85"
+# Overrides i GRBL 1.1: ändra matning, snabbrörelser och varvtal medan jobbet körs
+RT_FEED = {0: b"\x90", 10: b"\x91", -10: b"\x92", 1: b"\x93", -1: b"\x94"}
+RT_RAPID = {100: b"\x95", 50: b"\x96", 25: b"\x97"}
+RT_SPINDLE = {0: b"\x99", 10: b"\x9a", -10: b"\x9b", 1: b"\x9c", -1: b"\x9d"}
 
 ERRORS = {
     1: "G-kodord saknar värde", 2: "Felaktigt talformat", 3: "Okänt $-kommando",
@@ -107,6 +111,7 @@ class Status:
     spindle: float = 0.0
     probe: bool = False          # sonden har kontakt (Pn:P)
     pins: str = ""
+    ov: tuple[int, int, int] = (100, 100, 100)   # matning, snabbrörelse, spindel (%)
 
 
 @dataclass
@@ -282,6 +287,21 @@ class GrblSender:
 
     def jog_cancel(self):
         self.realtime(RT_JOG_CANCEL)
+
+    def feed_override(self, step: int):
+        """Matning: +10, -10, +1 eller -1 procent, 0 = tillbaka till 100 %."""
+        if step in RT_FEED:
+            self.realtime(RT_FEED[step])
+
+    def spindle_override(self, step: int):
+        """Varvtal: +10, -10, +1 eller -1 procent, 0 = tillbaka till 100 %."""
+        if step in RT_SPINDLE:
+            self.realtime(RT_SPINDLE[step])
+
+    def rapid_override(self, pct: int):
+        """Snabbrörelser: 100, 50 eller 25 procent."""
+        if pct in RT_RAPID:
+            self.realtime(RT_RAPID[pct])
 
     def start(self, program: Program, start_line: int = 0):
         if not self.connected:
@@ -483,6 +503,13 @@ class GrblSender:
                 st.feed, st.spindle = nums[0], nums[1] if len(nums) > 1 else 0.0
             elif k == "F" and nums:
                 st.feed = nums[0]
+            elif k == "Ov":
+                try:
+                    o = tuple(int(float(x)) for x in v.split(","))
+                    if len(o) == 3:
+                        st.ov = o
+                except ValueError:
+                    pass
             elif k == "Pn":
                 st.pins = v
                 st.probe = "P" in v
@@ -598,3 +625,98 @@ class ZeroGuard:
 
     def done(self, axis: str, mpos: float, kind: str, text: str):
         self.last[axis] = (mpos, kind, text)
+
+
+# ---------------------------------------------------------------- starta från rad
+def resume_text(text: str, line_no: int, safe_z: float | None = None) -> tuple[str, str]:
+    """G-kod som startar på filens rad ``line_no`` (1 = första raden), t.ex.
+    efter ett avbrott. Läget före raden (mm/tum, absolut/relativ, matning,
+    spindel) skrivs först, sedan åker fräsen på säker höjd till där den var och
+    går ner med matning. Returnerar (text, beskrivning som en lista meningar)."""
+    from .gcodeimport import _gnum, _rapid_height, _strip, _words
+    lines = text.splitlines()
+    line_no = max(1, min(line_no, len(lines)))
+    inch = False
+    absolute = True
+    feed = 0.0
+    rpm = 0.0
+    spindle = None
+    coolant = None
+    motion = "0"
+    pos = {"X": 0.0, "Y": 0.0, "Z": None}
+    for raw in lines[:line_no - 1]:
+        ln = _strip(raw)
+        if not ln or ln.startswith("$"):
+            continue
+        words = _words(ln)
+        gs = [_gnum(v) for a, v in words if a == "G"]
+        ms = [_gnum(v) for a, v in words if a == "M"]
+        vals = {a: float(v) for a, v in words if a not in "GMN"}
+        skip_xyz = any(g in ("28", "30", "53", "92", "10") or g.startswith("38") for g in gs)
+        for g in gs:
+            if g == "20":
+                inch = True
+            elif g == "21":
+                inch = False
+            elif g == "90":
+                absolute = True
+            elif g == "91":
+                absolute = False
+            elif g in ("0", "1", "2", "3"):
+                motion = g
+        for m in ms:
+            if m in ("3", "4"):
+                spindle = "M" + m
+            elif m in ("5", "2", "30"):
+                spindle = None
+            elif m in ("7", "8"):
+                coolant = "M" + m
+            elif m == "9":
+                coolant = None
+        if "F" in vals:
+            feed = vals["F"]
+        if "S" in vals:
+            rpm = vals["S"]
+        if skip_xyz:
+            if any(g.startswith("38") for g in gs):
+                pos["Z"] = None          # efter en mätning är Z okänd: börja från säker höjd
+            continue
+        for a in "XYZ":
+            if a in vals:
+                if absolute or pos[a] is None:
+                    pos[a] = vals[a]
+                else:
+                    pos[a] += vals[a]
+    if safe_z is None:
+        safe_z = _rapid_height(text)
+    f = _f
+    head = [f"(Startar från rad {line_no})",
+            "G20" if inch else "G21", "G90", "G17"]
+    if feed:
+        head.append(f"F{f(feed)}")
+    head.append(f"G0 Z{f(safe_z)}")
+    if spindle:
+        head.append(f"{spindle} S{f(rpm)}" if rpm else spindle)
+        head.append("G4 P2")                  # låt spindeln komma upp i varv
+    if coolant:
+        head.append(coolant)
+    head.append(f"G0 X{f(pos['X'])} Y{f(pos['Y'])}")
+    z = pos["Z"]
+    if z is not None and z < safe_z:
+        head.append(f"G0 Z{f(min(safe_z, z + (0.04 if inch else 1.0)))}")
+        if feed:
+            head.append(f"G1 Z{f(z)} F{f(max(1.0, feed / 3))}")
+            head.append(f"F{f(feed)}")
+        else:
+            head.append(f"G0 Z{f(z)}")
+    if not absolute:
+        head.append("G91")
+    if motion in ("0", "1"):
+        head.append(f"G{motion}")
+    desc = [f"Börjar på rad {line_no}: {lines[line_no - 1].strip()}",
+            f"Fräsen åker först upp till Z {f(safe_z)} och sedan till X {f(pos['X'])} Y {f(pos['Y'])}."]
+    if z is not None and z < safe_z:
+        desc.append(f"Sedan går den ner till Z {f(z)} med matning.")
+    desc.append(f"Spindeln startas ({spindle} S{f(rpm)})." if spindle else
+                "Spindeln är AV på den raden.")
+    return "\n".join(head + lines[line_no - 1:]) + "\n", desc

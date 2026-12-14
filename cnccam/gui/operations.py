@@ -57,8 +57,10 @@ class OperationPanel(QWidget):
     current_changed = Signal(object) # vald bearbetning (eller None)
     use_selection = Signal(str)      # "replace", "add" eller "remove" med markerade former
     add_text = Signal()              # användaren vill skriva en text
+    cut_gaps = Signal(object)        # fräs mellanrummen mellan nära delar med en mindre fräs
     machine_selected = Signal(str)   # maskinprofil vald i listrutan
     material_selected = Signal(str)  # material valt i listrutan
+    material_guide = Signal()        # visa materialguiden (skärdata)
     stock_size_changed = Signal(float, float, float)   # bredd, längd, tjocklek (bara projektet)
 
     def __init__(self, library: ToolLibrary, parent=None):
@@ -76,7 +78,7 @@ class OperationPanel(QWidget):
         # --- lista
         self.list = QListWidget()
         self.list.setObjectName("oplist")
-        self.list.setIconSize(QSize(22, 22))
+        self.list.setIconSize(QSize(18, 18))
         self.list.setMinimumHeight(110)
         self.list.currentRowChanged.connect(self._row_changed)
         self.list.itemChanged.connect(self._item_checked)
@@ -84,7 +86,7 @@ class OperationPanel(QWidget):
         grid2d = QGridLayout()
         grid3d = QGridLayout()
         for g in (grid2d, grid3d):
-            g.setSpacing(6)
+            g.setSpacing(4)
         self.btn_add = {}
         labels = {PROFILE: "Profil", POCKET: "Ficka", DRILL: "Borra",
                   VCARVE: "V-carve", CHAMFER: "Fasa", ISOLATE: "Isolering", CLEAR_COPPER: "Rensa koppar",
@@ -105,10 +107,10 @@ class OperationPanel(QWidget):
             b = QToolButton()
             b.setText(text)
             b.setIcon(icon(ic))
-            b.setIconSize(QSize(24, 24))
-            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setIconSize(QSize(18, 18))
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setProperty("tile", True)
-            b.setMinimumSize(64, 50)
+            b.setMinimumSize(60, 30)
             b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             b.setToolTip(f"<b>{text}</b><br>{tip}")
             b.setCursor(Qt.PointingHandCursor)
@@ -146,7 +148,7 @@ class OperationPanel(QWidget):
         self.btn_del.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         for b in (self.btn_up, self.btn_down, self.btn_del):
             b.setProperty("small", True)
-            b.setIconSize(QSize(18, 18))
+            b.setIconSize(QSize(16, 16))
         self.btn_up.setToolTip("Flytta upp (fräses tidigare)")
         self.btn_down.setToolTip("Flytta ner (fräses senare)")
         self.btn_up.clicked.connect(lambda: self._move(-1))
@@ -189,6 +191,8 @@ class OperationPanel(QWidget):
         self.tabs = ispin(0, 0, 50)
         self.tab_width = dspin(4, 0.5, 50, 0.5, 1)
         self.tab_height = dspin(1, 0.1, 50, 0.1, 2)
+        self.tab_spacing = dspin(0, 0, 1000, 10, 0)
+        self.tab_spacing.setSpecialValueText("Av")
         self.stepover = StepoverEdit(40)
         self.peck = dspin(1, 0, 50, 0.5, 2)
         self.passes = ispin(2, 1, 10)
@@ -196,6 +200,13 @@ class OperationPanel(QWidget):
         self.adapt_feed = QCheckBox("Anpassa matningen efter ingreppet")
         self.overhang = QCheckBox("Gå ut över materialets kanter")
         self.ramp_angle = dspin(3, 0.5, 45, 0.5, 1, " °")
+        self.lead_in = QCheckBox("Mjuk in- och utkörning (båge)")
+        self.lead_radius = dspin(0, 0, 50, 0.5, 2, " mm")
+        self.lead_radius.setSpecialValueText("Automatiskt")
+        self.corner_relief = QComboBox()
+        from ..edges import RELIEF_NAMES
+        for k, v in RELIEF_NAMES.items():
+            self.corner_relief.addItem(v, k)
         self.rest = QComboBox()
         self.chamfer_width = dspin(1, 0.05, 20, 0.1, 2)
         self.direction = QComboBox()
@@ -213,6 +224,15 @@ class OperationPanel(QWidget):
         self.warn_label = QLabel()
         self.warn_label.setWordWrap(True)
         self.warn_label.setStyleSheet(f"color: {col('warn')}")
+        # Profil där nära delar slogs ihop: lägg till en profil med mindre fräs
+        # som fräser mellanrummen (restmaterial efter den här fräsen)
+        self.btn_gaps = QPushButton("Fräs mellanrummen med en mindre fräs…")
+        self.btn_gaps.setToolTip(
+            "En fräs kan inte gå in i ett mellanrum som är smalare än sin diameter.\n"
+            "Lägger till en profil med en mindre fräs direkt efter den här, som bara\n"
+            "fräser där den här fräsen inte kom åt. Du byter fräs mellan dem.")
+        self.btn_gaps.clicked.connect(lambda: self.current() and self.cut_gaps.emit(self.current()))
+        self.btn_gaps.hide()
 
         self.rows = {}
         def row(key, label, w, tip=None):
@@ -252,6 +272,10 @@ class OperationPanel(QWidget):
         row("tabs", "Hållflikar", self.tabs, "Små broar som håller kvar delen när den skärs ut")
         row("tab_width", "Flikbredd", self.tab_width)
         row("tab_height", "Flikhöjd", self.tab_height)
+        row("tab_spacing", "Flikavstånd", self.tab_spacing,
+            "Minst en flik per så här många mm längs konturen. Stora delar får då fler\n"
+            "flikar, små minst så många som Hållflikar. Av = bara antalet.\n"
+            "Flikarna syns som orange broar i ritningen efter Generera.")
         row("chamfer_width", "Fasens bredd", self.chamfer_width,
             "Hur bred fasen blir i ovankant. Djupet räknas ut från V-fräsens vinkel.")
         row("direction", "Riktning", self.direction,
@@ -262,6 +286,17 @@ class OperationPanel(QWidget):
         row("ramp", "Nedgång", self.ramp, "Fräsen går snett ner längs banan i stället för "
             "rakt ner. Skonsamt för fräsen och maskinen.")
         row("ramp_angle", "Rampvinkel", self.ramp_angle)
+        row("lead_in", "In-/utkörning", self.lead_in,
+            "Fräsen går ner ute i spillet och glider in mot konturen i en båge, och ut\n"
+            "i en båge när varvet är klart. Då blir det inget märke på kanten där\n"
+            "fräsen gick ner. Gäller utsida och insida (inte på linjen).")
+        row("lead_radius", "Bågradie", self.lead_radius,
+            "Bågens radie. Automatiskt = fräsens diameter. Får bågen inte plats (t.ex. i\n"
+            "ett litet hål) blir den mindre, eller utelämnas.")
+        row("corner_relief", "Hörnfrigång", self.corner_relief,
+            "En rund fräs lämnar en radie i innerhörnen. Med hörnfrigång fräses en liten\n"
+            "urgröpning så att en fyrkantig del (tapp, hylla, lock) passar ända in.\n"
+            "Dogbone: diagonalt in i hörnet. T-bone: rakt ut i änden, långsidorna förblir raka.")
         row("overhang", "Planing", self.overhang,
             "Där fickan når materialets kant går fräsen ut över kanten, så att ingen list\n"
             "blir kvar. Sätts när man klickar på en plan yta i 3D-modellen.")
@@ -269,17 +304,21 @@ class OperationPanel(QWidget):
             "Högre matning där fräsen bara tar en smal remsa (annars gnider den och blir\n"
             "varm), lägre där den plötsligt går i fullt spår. Gäller planfräsar. Gränserna\n"
             "ställs in under Material och maskin.")
-        row("rest", "Restmaterial efter", self.rest, "Fräs bara hörnen som ett större verktyg "
-            "inte kom åt. Lägg den här fickan efter fickan med det större verktyget.")
+        row("rest", "Restmaterial efter", self.rest,
+            "Fräs bara det som ett större verktyg inte kom åt: hörnen i en ficka, och\n"
+            "mellanrummen mellan delar som låg för nära varandra i en profil. Lägg den\n"
+            "här bearbetningen efter den med det större verktyget.")
         row("peck", "Stegborrning", self.peck, "Lyft ur hålet efter så här många mm "
             "för att få bort spånor (0 = borra i ett svep)")
         row("feed", "Matning", self.feed)
         row("plunge", "Matning nedåt", self.plunge)
         row("rpm", "Varvtal", self.rpm)
         self.form.addRow(self.warn_label)
+        self.form.addRow(self.btn_gaps)
 
         for w in (self.depth, self.start_depth, self.stepdown, self.feed, self.plunge, self.rpm,
-                  self.allowance, self.tabs, self.tab_width, self.tab_height, self.stepover,
+                  self.allowance, self.tabs, self.tab_width, self.tab_height, self.tab_spacing,
+                  self.stepover,
                   self.peck, self.passes):
             w.valueChanged.connect(self._store)
         for w in (self.side, self.climb, self.direction, self.rest, self.boundary,
@@ -290,6 +329,9 @@ class OperationPanel(QWidget):
         self.ramp.toggled.connect(self._store)
         self.adapt_feed.toggled.connect(self._store)
         self.overhang.toggled.connect(self._store)
+        self.lead_in.toggled.connect(self._store)
+        self.lead_radius.valueChanged.connect(self._store)
+        self.corner_relief.currentIndexChanged.connect(self._store)
         self.tool.currentIndexChanged.connect(self._tool_changed)
         self.name.editingFinished.connect(self._store)
 
@@ -342,8 +384,26 @@ class OperationPanel(QWidget):
         mm.setHorizontalSpacing(8)
         mm.setVerticalSpacing(4)
         mm.addRow(QLabel("CNC-fräs"), self.machine_combo)
-        mm.addRow(QLabel("Material"), self.material_combo)
+        mat_row = QHBoxLayout()
+        mat_row.setContentsMargins(0, 0, 0, 0)
+        mat_row.setSpacing(3)
+        mat_row.addWidget(self.material_combo, 1)
+        self.btn_guide = QPushButton("Skärdata")
+        self.btn_guide.setToolTip("Materialguide: varvtal, matning och skärdjup för alla fräsar "
+                                  "i materialet, med råd")
+        self.btn_guide.clicked.connect(self.material_guide.emit)
+        mat_row.addWidget(self.btn_guide)
+        mat_w = QWidget()
+        mat_w.setLayout(mat_row)
+        mm.addRow(QLabel("Material"), mat_w)
         mm.addRow(QLabel("Storlek"), size_w)
+        self.chk_fit_stl = QCheckBox("Anpassa storleken efter STL-modellen")
+        self.chk_fit_stl.setChecked(True)
+        self.chk_fit_stl.setToolTip(
+            "På: när du läser in en STL får materialet modellens storlek plus 5 mm runt om, "
+            "och modellens höjd som tjocklek.\nAv: materialet behåller storleken du har "
+            "ställt in. Det görs bara större om modellen inte ryms.")
+        mm.addRow(QLabel(""), self.chk_fit_stl)
         self.sec_machine = Section("Maskin och material", "machine", mm_w)
         lay.addWidget(self.sec_machine)
 
@@ -542,6 +602,7 @@ class OperationPanel(QWidget):
         if op is None:
             self.sec_settings.set_title(tr("Inställningar"))
             self.warn_label.setText("")
+            self.btn_gaps.hide()
             return
         self._loading = True
         self.sec_settings.set_title(tr(f"Inställningar – {OP_NAMES[op.kind]}"))
@@ -563,6 +624,7 @@ class OperationPanel(QWidget):
         self.tabs.setValue(op.tabs)
         self.tab_width.setValue(op.tab_width)
         self.tab_height.setValue(op.tab_height)
+        self.tab_spacing.setValue(float(getattr(op, "tab_spacing", 0.0) or 0.0))
         self.stepover.set_reference(self._stepover_ref(op))
         self.stepover.set_value(op.stepover or (0.5 if op.kind == ISOLATE else 0.4),
                                 getattr(op, "stepover_mm", None))
@@ -572,6 +634,10 @@ class OperationPanel(QWidget):
         self.adapt_feed.setChecked(getattr(op, "adapt_feed", True))
         self.overhang.setChecked(bool(getattr(op, "overhang", False)))
         self.ramp_angle.setValue(op.ramp_angle)
+        self.lead_in.setChecked(bool(getattr(op, "lead_in", False)))
+        self.lead_radius.setValue(float(getattr(op, "lead_radius", 0.0) or 0.0))
+        self.corner_relief.setCurrentIndex(
+            max(0, self.corner_relief.findData(getattr(op, "corner_relief", "off") or "off")))
         self.chamfer_width.setValue(op.chamfer_width)
         self.direction.setCurrentIndex(max(0, self.direction.findData(op.direction)))
         self.boundary.setCurrentIndex(max(0, self.boundary.findData(getattr(op, "boundary", "model"))))
@@ -596,9 +662,11 @@ class OperationPanel(QWidget):
         self.rest.setCurrentIndex(idx)
         visible = {
             PROFILE: {"side", "stepdown", "climb", "allowance", "tabs", "tab_width", "tab_height",
-                      "feed", "ramp", "ramp_angle", "adapt_feed"},
+                      "tab_spacing",
+                      "feed", "ramp", "ramp_angle", "adapt_feed", "lead_in", "lead_radius",
+                      "corner_relief", "rest"},
             POCKET: {"stepdown", "stepover", "climb", "allowance", "feed", "ramp", "ramp_angle",
-                     "rest", "strategy", "adapt_feed", "overhang"},
+                     "rest", "strategy", "adapt_feed", "overhang", "corner_relief"},
             DRILL: {"peck", "stepdown"},
             VCARVE: {"stepdown", "climb", "feed"},
             CHAMFER: {"chamfer_width", "climb", "feed", "ramp", "ramp_angle"},
@@ -615,8 +683,9 @@ class OperationPanel(QWidget):
             visible |= {"face"}
         if not self.advanced:
             # Enkelt läge: bara det viktigaste
-            keep = {"tool", "shapes", "side", "depth", "tabs", "chamfer_width", "strategy", "face",
-                    "passes"}
+            keep = {"tool", "shapes", "side", "depth", "tabs", "tab_width", "tab_height",
+                    "chamfer_width", "strategy", "face",
+                    "passes", "lead_in", "corner_relief"}
             if getattr(op, "overhang", False):
                 keep |= {"overhang"}
             if op.kind == FINISH3D:
@@ -625,12 +694,27 @@ class OperationPanel(QWidget):
                 keep |= {"boundary"}
             if op.kind == CLEAR_COPPER:
                 keep |= {"allowance"}
+            if op.rest_diameter:
+                keep |= {"rest"}
             visible &= keep
         for key, w in self.rows.items():
             w.setVisible(key in visible)
             self.form.labelForField(w).setVisible(key in visible)
         self.warn_label.setText("\n".join("⚠ " + w for w in self.warnings.get(op.id, [])))
+        self.btn_gaps.setVisible(self.needs_gap_pass(op))
         self._loading = False
+
+    def needs_gap_pass(self, op) -> bool:
+        """Visa knappen för mellanrummen? En profil (inte själv en restprofil) där
+        nära delar slogs ihop, och ingen restprofil efter den här fräsen finns än."""
+        if op is None or op.kind != PROFILE or op.rest_diameter:
+            return False
+        if not any("närmare varandra" in w for w in self.warnings.get(op.id, [])):
+            return False
+        tool = self.lib.get(op.tool_id)
+        dia = tool.cutting_diameter() if tool else 0.0
+        return not any(o.kind == PROFILE and o.enabled and abs(o.rest_diameter - dia) < 1e-6
+                       and set(o.shape_ids) & set(op.shape_ids) for o in self.ops)
 
     def set_advanced(self, on: bool):
         self.advanced = on
@@ -659,9 +743,11 @@ class OperationPanel(QWidget):
         op.side = self.side.currentData()
         op.climb = self.climb.currentData()
         op.allowance = self.allowance.value()
-        if op.tabs != self.tabs.value():
+        if op.tabs != self.tabs.value() or \
+                float(getattr(op, "tab_spacing", 0.0) or 0.0) != self.tab_spacing.value():
             op.tab_positions = []      # nytt antal: fördela jämnt igen
         op.tabs = self.tabs.value()
+        op.tab_spacing = self.tab_spacing.value()
         op.tab_width = self.tab_width.value()
         op.tab_height = self.tab_height.value()
         self.stepover.set_reference(self._stepover_ref(op))
@@ -673,6 +759,9 @@ class OperationPanel(QWidget):
         op.adapt_feed = self.adapt_feed.isChecked()
         op.overhang = self.overhang.isChecked()
         op.ramp_angle = self.ramp_angle.value()
+        op.lead_in = self.lead_in.isChecked()
+        op.lead_radius = self.lead_radius.value()
+        op.corner_relief = self.corner_relief.currentData() or "off"
         op.chamfer_width = self.chamfer_width.value()
         op.direction = self.direction.currentData() or "x"
         op.boundary = self.boundary.currentData() or "model"

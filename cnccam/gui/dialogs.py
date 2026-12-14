@@ -58,6 +58,8 @@ class ToolLibraryDialog(QDialog):
         self.shank = dspin(3.175, 0.5, 25, 0.1, 3, " mm")
         self.flute = dspin(12, 0.1, 100, 0.5, 2, " mm")
         self.stickout = dspin(20, 1, 150, 1, 1, " mm")
+        self.holder_d = dspin(16, 3, 120, 0.5, 1, " mm")
+        self.holder_len = dspin(14, 1, 200, 1, 1, " mm")
         self.tmat = QComboBox()
         for k, v in TOOL_MATERIAL_NAMES.items():
             self.tmat.addItem(v, k)
@@ -81,6 +83,8 @@ class ToolLibraryDialog(QDialog):
         gf.addRow("Skaftdiameter", self.shank)
         gf.addRow("Skärlängd (höjd på skäret)", self.flute)
         gf.addRow("Utstick (under spännhylsan)", self.stickout)
+        gf.addRow("Chuckens diameter", self.holder_d)
+        gf.addRow("Chuckens längd", self.holder_len)
         gf.addRow("Antal skär", self.flutes)
         self.vbox = QGroupBox("V-fräs")
         vf = QFormLayout(self.vbox)
@@ -97,6 +101,12 @@ class ToolLibraryDialog(QDialog):
                               "gnider skaftet mot materialet.")
         self.stickout.setToolTip("Hur långt fräsen sticker ut under spännhylsan. Djupare än "
                                  "så kan du inte fräsa utan att hylsan tar i.")
+        self.holder_d.setToolTip("Diametern på chucken / spännhylsans mutter (ER11 ca 16 mm, "
+                                 "ER16 ca 22 mm). Banorna håller chucken borta från "
+                                 "spännjärnen och simuleringen varnar om den tar i materialet.")
+        self.holder_len.setToolTip("Hur lång chucken är från utsticket och uppåt. Syns i "
+                                   "simuleringen och ritningen av verktyget. Ovanför chucken "
+                                   "räknar programmet också med chuckens diameter.")
         right = QVBoxLayout()
         right.addLayout(form)
         right.addWidget(geo)
@@ -128,7 +138,7 @@ class ToolLibraryDialog(QDialog):
 
         for w in (self.diameter, self.rpm, self.feed, self.plunge, self.stepdown, self.stepover,
                   self.angle, self.tip, self.flutes, self.shank, self.flute, self.stickout,
-                  self.number):
+                  self.holder_d, self.holder_len, self.number):
             w.valueChanged.connect(self.store)
         self.name.editingFinished.connect(self.store)
         self.notes.editingFinished.connect(self.store)
@@ -171,6 +181,8 @@ class ToolLibraryDialog(QDialog):
         self.shank.setValue(t.shank_d())
         self.flute.setValue(t.flute_len())
         self.stickout.setValue(t.stickout_len())
+        self.holder_d.setValue(t.holder_dia())
+        self.holder_len.setValue(t.holder_len())
         self.tmat.setCurrentIndex(max(0, self.tmat.findData(t.material)))
         self.number.setValue(t.number)
         self.notes.setText(t.notes)
@@ -186,6 +198,8 @@ class ToolLibraryDialog(QDialog):
         msgs = []
         if t.stickout_len() < t.flute_len():
             msgs.append("Utsticket är kortare än skärlängden – en del av skäret sitter i hylsan.")
+        if t.holder_dia() < t.shank_d():
+            msgs.append("Chucken är smalare än skaftet – stämmer måtten?")
         if t.shank_d() < t.diameter * 0.5:
             msgs.append("Skaftet är mycket smalare än skäret – stämmer måtten?")
         if t.type == VBIT and t.flute_len() + 0.01 < t.cone_height():
@@ -212,6 +226,8 @@ class ToolLibraryDialog(QDialog):
         t.shank = self.shank.value()
         t.flute_length = self.flute.value()
         t.stickout = self.stickout.value()
+        t.holder_d = self.holder_d.value()
+        t.holder_length = self.holder_len.value()
         t.material = self.tmat.currentData()
         t.number = self.number.value()
         t.notes = self.notes.text()
@@ -240,6 +256,62 @@ class ToolLibraryDialog(QDialog):
                 row = self.list.currentRow()
                 self.lib.remove(t.id)
                 self.refresh(max(0, row - 1))
+
+
+class OriginPicker(QWidget):
+    """Välj nollpunkt X/Y genom att klicka på en av nio punkter på materialet
+    (fyra hörn, mitt på de fyra kanterna och mitten). Övre raden = bakre kanten,
+    som i 2D-vyn."""
+
+    LAYOUT = (("tl", "t", "tr"), ("l", "c", "r"), ("bl", "b", "br"))
+
+    def __init__(self, value: str = "bl", parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QButtonGroup, QGridLayout, QToolButton
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        box = QWidget()
+        box.setObjectName("originBox")
+        # Materialet som en ljus träfärgad platta; vald punkt röd som nollpunkten i 2D-vyn
+        box.setStyleSheet(
+            "#originBox { background: #d9b98a; border: 2px solid #8a6a3a; border-radius: 3px; }"
+            "QToolButton { background: #f4ead9; border: 1px solid #8a6a3a; border-radius: 11px; }"
+            "QToolButton:hover { background: #ffffff; border: 2px solid #e53935; }"
+            "QToolButton:checked { background: #e53935; border: 2px solid #ffffff; }")
+        grid = QGridLayout(box)
+        grid.setContentsMargins(2, 2, 2, 2)
+        grid.setSpacing(14)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons = {}
+        for r, row in enumerate(self.LAYOUT):
+            for c, key in enumerate(row):
+                b = QToolButton()
+                b.setCheckable(True)
+                b.setFixedSize(22, 22)
+                b.setToolTip(ORIGIN_XY_NAMES[key])
+                self.group.addButton(b)
+                self.buttons[key] = b
+                grid.addWidget(b, r, c)
+                b.toggled.connect(lambda on, k=key: self._toggled(k, on))
+        outer.addWidget(box)
+        self.label = QLabel()
+        self.label.setWordWrap(True)
+        outer.addWidget(self.label, 1)
+        self.setValue(value)
+
+    def _toggled(self, key, on):
+        if on:
+            self.label.setText(ORIGIN_XY_NAMES[key])
+
+    def setValue(self, key: str):
+        self.buttons.get(key, self.buttons["bl"]).setChecked(True)
+
+    def currentData(self) -> str:
+        for k, b in self.buttons.items():
+            if b.isChecked():
+                return k
+        return "bl"
 
 
 class StockDialog(QDialog):
@@ -281,15 +353,18 @@ class StockDialog(QDialog):
             if drawing_bounds is None:
                 b.setToolTip("Öppna en ritning först")
 
-        self.oxy = QComboBox()
-        for k, v in ORIGIN_XY_NAMES.items():
-            self.oxy.addItem(v, k)
-        self.oxy.setCurrentIndex(self.oxy.findData(s.origin_xy))
+        self.oxy = OriginPicker(s.origin_xy)
+        self.odx = dspin(s.origin_dx, -2000, 2000, 1, 2)
+        self.ody = dspin(s.origin_dy, -2000, 2000, 1, 2)
+        for sp, ax in ((self.odx, "X"), (self.ody, "Y")):
+            sp.setSuffix(" mm")
+            sp.setToolTip(f"Flytta nollpunkten så här långt i {ax} från den valda punkten. "
+                          "Bra om hörnet är skadat eller sitter under ett spännjärn. 0 = ingen.")
         self.oz = QComboBox()
         for k, v in ORIGIN_Z_NAMES.items():
             self.oz.addItem(v, k)
         self.oz.setCurrentIndex(self.oz.findData(s.origin_z))
-        self.oxy.setToolTip("Den punkt på materialet där du nollställer X och Y på maskinen")
+        self.oxy.setToolTip("Klicka på den punkt på materialet där du nollställer X och Y på maskinen")
         self.oz.setToolTip("Ovansidan är vanligast. Undersidan är bra om materialets "
                            "tjocklek varierar och du nollar mot offerskivan.")
 
@@ -310,6 +385,12 @@ class StockDialog(QDialog):
         f1.addRow("Djup (Y)", self.h)
         f1.addRow("Tjocklek (Z)", self.t)
         f1.addRow("Nollpunkt X/Y", self.oxy)
+        odr = QHBoxLayout()
+        odr.addWidget(QLabel("X"))
+        odr.addWidget(self.odx, 1)
+        odr.addWidget(QLabel("Y"))
+        odr.addWidget(self.ody, 1)
+        f1.addRow("Förskjut nollpunkten", odr)
         f1.addRow("Nollpunkt Z", self.oz)
         f1.addRow("Flytta ritningen X", self.ox)
         f1.addRow("Flytta ritningen Y", self.oy)
@@ -542,6 +623,7 @@ class StockDialog(QDialog):
         self.p.material = self.mat.currentData()
         s.origin_xy = self.oxy.currentData()
         s.origin_z = self.oz.currentData()
+        s.origin_dx, s.origin_dy = self.odx.value(), self.ody.value()
         self.p.drawing_offset = (self.ox.value(), self.oy.value())
         mp = self.profiles[self.prof.currentData()]
         self.machine_changed = mp.profile != m.profile
@@ -605,7 +687,9 @@ class ModelDialog(QDialog):
         self.scale = dspin(pl.scale * 100, 1, 10000, 5, 1, " %")
         self.depth = dspin(pl.depth, 0, 200, 0.5, 2)
         self.depth.setSpecialValueText("Modellens egen höjd")
-        self.top = dspin(pl.top_offset, 0, 100, 0.1, 2)
+        self.top = dspin(pl.top_offset, 0, max(100.0, project.stock.thickness), 0.1, 2)
+        self.top.setToolTip("Hur långt under materialets ovansida modellens topp ligger. "
+                            "0 = modellen ligger överst i materialet.")
         self.rx = QComboBox()
         self.rz = QComboBox()
         for d in (0, 90, 180, 270):
@@ -634,6 +718,18 @@ class ModelDialog(QDialog):
         fit.setToolTip("Gör modellen mindre (lika mycket åt alla håll) så att den får plats "
                        "med 3 mm marginal")
         fit.clicked.connect(self.fit)
+        bottom = QPushButton("Lägg på botten")
+        bottom.setToolTip("Flytta ner modellen så att dess undersida ligger på materialets "
+                          "undersida (Avstånd från ovansidan = tjocklek − modellens höjd)")
+        bottom.clicked.connect(self.to_bottom)
+        top = QPushButton("Lägg överst")
+        top.setToolTip("Modellens topp i jämnhöjd med materialets ovansida (avstånd 0)")
+        top.clicked.connect(lambda: self.top.setValue(0))
+        if getattr(pl, "rotary", False):
+            # Runt om: modellen ligger alltid på stångens mittlinje
+            for b in (bottom, top):
+                b.setEnabled(False)
+                b.setToolTip("Gäller inte Runt om: där ligger modellen på stångens mitt.")
         f = QFormLayout()
         f.addRow("Filens enhet", self.unit)
         f.addRow("Storlek", self.scale)
@@ -641,12 +737,16 @@ class ModelDialog(QDialog):
         f.addRow("Tippa (runt X)", self.rx)
         f.addRow("Vrid (runt Z)", self.rz)
         f.addRow("Avstånd från ovansidan", self.top)
+        zrow = QHBoxLayout()
+        zrow.addWidget(top)
+        zrow.addWidget(bottom)
+        f.addRow("Höjdläge", zrow)
         brow = QHBoxLayout()
         brow.addWidget(one)
         brow.addWidget(fit)
         f.addRow(brow)
         f.addRow(self.info)
-        for w in (self.scale, self.depth):
+        for w in (self.scale, self.depth, self.top):
             w.valueChanged.connect(self.update_info)
         for w in (self.rx, self.rz, self.unit):
             w.currentIndexChanged.connect(self.update_info)
@@ -675,11 +775,26 @@ class ModelDialog(QDialog):
         self.scale.setValue(100)
         self.depth.setValue(0)
 
+    def _model_height(self) -> float:
+        """Modellens höjd (Z) så som den blir med valen i dialogen."""
+        d = self._rotated_size() * self.scale.value() / 100
+        return self.depth.value() or float(d[2])
+
+    def to_bottom(self):
+        """Modellens undersida på materialets undersida."""
+        self.top.setValue(max(0.0, self.p.stock.thickness - self._model_height()))
+
     def update_info(self):
         d = self._rotated_size() * self.scale.value() / 100
         z = self.depth.value() or d[2]
         s = self.p.stock
         txt = f"Modellen blir {d[0]:.1f} × {d[1]:.1f} mm och {z:.1f} mm djup."
+        if not getattr(self.p.model_placement, "rotary", False):
+            under = s.thickness - self.top.value() - z
+            if abs(under) < 0.01:
+                txt += "\nModellen ligger på materialets botten."
+            elif under > 0:
+                txt += f"\n{under:.1f} mm material blir kvar under modellen."
         if abs(self.scale.value() - 100) < 1e-9 and not self.depth.value():
             txt += " ✓ 1:1"
         elif self.depth.value():
@@ -688,6 +803,8 @@ class ModelDialog(QDialog):
             txt += "\n⚠ Den är större än materialet."
         if z > s.thickness:
             txt += "\n⚠ Den är djupare än materialet är tjockt."
+        elif self.top.value() + z > s.thickness + 0.01:
+            txt += "\n⚠ Modellen går ner under materialets botten (minska avståndet)."
         self.info.setText(txt)
 
     def fit(self):
