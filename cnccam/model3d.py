@@ -426,7 +426,7 @@ _group_counter = [0]
 
 
 def _rings_to_shapes(geom, layer: str, depth: float | None):
-    from shapely.geometry import Polygon, MultiPolygon
+    from shapely.geometry import Polygon
     from .geometry import Shape
     polys = [geom] if isinstance(geom, Polygon) else list(getattr(geom, "geoms", []))
     out = []

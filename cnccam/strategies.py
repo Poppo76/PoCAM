@@ -8,14 +8,14 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from shapely.geometry import LineString, MultiLineString, Point, Polygon
+from shapely.geometry import LineString, Point
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from .geometry import Shape
 from .tools import Tool, VBIT
-from .toolpath import (PathBuilder, Toolpath, RAPID, depth_levels, polygons_of, region_from_shapes,
-                       ring_coords, start_at_nearest, shape_polygon)
+from .toolpath import (PathBuilder, Toolpath, depth_levels, polygons_of, region_from_shapes,
+                       ring_coords, start_at_nearest)
 
 
 # ---------------------------------------------------------------------- rampad nedgång

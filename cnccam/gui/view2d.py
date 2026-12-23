@@ -533,6 +533,9 @@ class DrawingView(QGraphicsView):
 
     # ------------------------------------------------------------- mus
     def wheelEvent(self, e):
+        if not e.angleDelta().y():
+            e.ignore()               # rullning i sidled (styrplatta): zooma inte
+            return
         f = 1.25 if e.angleDelta().y() > 0 else 1 / 1.25
         self.scale(f, f)
         self._zoom_changed()

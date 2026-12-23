@@ -26,7 +26,7 @@ import queue
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 RX_BUFFER = 127          # GRBL:s buffert är 128 tecken, en marginal
 STATUS_INTERVAL = 0.2    # sekunder mellan statusfrågor
@@ -88,7 +88,7 @@ class Program:
         for i, raw in enumerate(text.splitlines()):
             c = comment_of(raw)
             ln = clean_line(raw)
-            if not ln:
+            if not ln or ln.startswith("%"):     # % (början/slut på filen) förstår inte GRBL
                 if c:
                     notes.append(c)
                 continue
@@ -171,6 +171,13 @@ class GrblSender:
             self.ser = port
         self._stop.clear()
         self._reset_counters()
+        # Inget från förra anslutningen får leva kvar (det kan vara en annan maskin)
+        self.version = ""
+        self.settings = {}
+        self.need_reset = False
+        self.last_alarm = 0
+        self._unlock_after_reset = False
+        self._quiet_pending = self._quiet = False
         self.connected = True
         self.status = Status(state="Ansluter")
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -358,6 +365,7 @@ class GrblSender:
                 if not self._write(RT_STATUS):
                     return
             self._pump()
+            self._check_done()
             if not data:
                 time.sleep(0.005)
 
@@ -393,6 +401,19 @@ class GrblSender:
             if not ok:
                 return
 
+    def _check_done(self):
+        """Programmet är klart när alla rader är skickade och besvarade (ok eller
+        error) och sändningen inte är pausad. Förr räknades bara "ok" på sista
+        raden, så efter ett fel där blev programmet aldrig klart."""
+        with self._lock:
+            p = self.program
+            if not self.streaming or self.paused or p is None or \
+                    self.next_line < len(p.lines) or any(s >= 0 for s in self._sent_lines):
+                return
+            self.streaming = False
+            self.acked = len(p.lines)
+        self.events.put(Event("done", p.name, list(self.probes)))
+
     def _ack(self) -> int:
         with self._lock:
             if not self._sent:
@@ -414,9 +435,7 @@ class GrblSender:
                 self.acked = src + 1
                 if self.program and src in self.program.pause_text:
                     self.events.put(Event("pause", self.program.pause_text[src]))
-                if self.program and self.acked >= len(self.program.lines) and self.streaming:
-                    self.streaming = False
-                    self.events.put(Event("done", self.program.name, list(self.probes)))
+                self._check_done()
             return
         if line.startswith("error"):
             src = self._ack()
@@ -461,8 +480,19 @@ class GrblSender:
             self.version = line
             self.need_reset = False
             self._quiet = False
+            with self._lock:
+                was = self.streaming
+                self.streaming = False
+                self.paused = False
             self._reset_counters()
             self.events.put(Event("log", line))
+            if was:
+                # GRBL startade om av sig själv mitt i programmet. Förr skickades
+                # resten av raderna till en maskin som tappat nollpunkt och spindel.
+                self.events.put(Event("alarm", "GRBL startade om mitt i programmet "
+                                      "(strömavbrott, störning eller återställning). Programmet "
+                                      "stoppades. Positionen kan vara fel: nollställ X, Y och Z "
+                                      "igen innan du fortsätter.", "restart"))
             if self._unlock_after_reset:
                 self._unlock_after_reset = False
                 self.send_line("$X")
@@ -713,10 +743,23 @@ def resume_text(text: str, line_no: int, safe_z: float | None = None) -> tuple[s
         head.append("G91")
     if motion in ("0", "1"):
         head.append(f"G{motion}")
+    body = lines[line_no - 1:]
+    if motion in ("2", "3"):
+        # Raden kan bygga på ett tidigare G2/G3, men efter uppstarten ovan gäller
+        # G0/G1: skriv ut bågen på första raden med koordinater
+        for i, raw in enumerate(body):
+            words = _words(_strip(raw))
+            gs = {_gnum(v) for a, v in words if a == "G"}
+            if gs & {"0", "1", "2", "3", "80"}:
+                break
+            if any(a in "XYZIJ" for a, _ in words) and \
+                    not gs & {"10", "28", "30", "92"}:
+                body[i] = f"G{motion} {raw.lstrip()}"
+                break
     desc = [f"Börjar på rad {line_no}: {lines[line_no - 1].strip()}",
             f"Fräsen åker först upp till Z {f(safe_z)} och sedan till X {f(pos['X'])} Y {f(pos['Y'])}."]
     if z is not None and z < safe_z:
         desc.append(f"Sedan går den ner till Z {f(z)} med matning.")
     desc.append(f"Spindeln startas ({spindle} S{f(rpm)})." if spindle else
                 "Spindeln är AV på den raden.")
-    return "\n".join(head + lines[line_no - 1:]) + "\n", desc
+    return "\n".join(head + body) + "\n", desc

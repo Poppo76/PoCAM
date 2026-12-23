@@ -13,7 +13,7 @@ from ..tools import ToolLibrary
 from .widgets import dspin, ispin, Section, StepoverEdit
 from .icons import icon
 from ..i18n import tr
-from PySide6.QtWidgets import QGridLayout, QSizePolicy, QDoubleSpinBox
+from PySide6.QtWidgets import QGridLayout, QSizePolicy
 from .theme import col
 
 OP_ICONS = {PROFILE: "profile", POCKET: "pocket", DRILL: "drill", VCARVE: "vcarve",
@@ -457,7 +457,6 @@ class OperationPanel(QWidget):
     def set_machine_material(self, machine, material_key: str):
         """Fyll listrutorna med biblioteken och markera projektets maskin och material."""
         from ..project import machine_profiles
-        from ..materials import MATERIALS
         profs = machine_profiles()
         c = self.machine_combo
         c.blockSignals(True)
@@ -654,6 +653,11 @@ class OperationPanel(QWidget):
             if cur is None or dia > cur.cutting_diameter():
                 self.rest.addItem(f"Ø{dia:g} mm ({t.name})", dia)
                 seen.add(dia)
+        if op.rest_diameter and not any(abs(d - op.rest_diameter) < 1e-6 for d in (
+                self.rest.itemData(k) for k in range(self.rest.count()))):
+            # Fräsen finns inte (längre) i biblioteket: visa måttet ändå. Annars stod
+            # det "Av", och nästa ändring stängde av restmaterialet.
+            self.rest.addItem(f"Ø{op.rest_diameter:g} mm", op.rest_diameter)
         idx = 0
         for k in range(self.rest.count()):
             if abs(self.rest.itemData(k) - op.rest_diameter) < 1e-6:

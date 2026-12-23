@@ -299,7 +299,6 @@
 "Öppna linjer": "Open lines",
 "Liknande som markerade": "Similar to selected",
 "Samma typ och storlek, t.ex. alla hål med samma diameter": "Same type and size, e.g. all holes with the same diameter",
-"Vill du lämna det nuvarande projektet? Osparade ändringar försvinner.": "Do you want to leave the current project? Unsaved changes are lost.",
 "Öppna ritning": "Open drawing",
 "Vrid allt 90° moturs (åt vänster)": "Rotate everything 90° counter-clockwise (left)",
 "Vrid allt 90° medurs (åt höger)": "Rotate everything 90° clockwise (right)",
@@ -1163,7 +1162,13 @@
 "Vilken fräs ska fräsa mellanrummen?": "Which bit should cut the gaps?",
 "Fräs mellanrummen": "Cut the gaps",
 "Mellanrum": "Gaps",
-"Restmaterial: inga slutna former att fräsa runt.": "Rest material: no closed shapes to cut around."
+"Restmaterial: inga slutna former att fräsa runt.": "Rest material: no closed shapes to cut around.",
+"Osparade ändringar": "Unsaved changes",
+"Spara inte": "Don't save",
+"Kunde inte spara projektet": "Could not save the project",
+"Projektet har ändrats": "The project has changed",
+"Projektet har ändrats sedan banorna räknades. Räkna om och hämta de nya banorna?\n\nNej = kör de gamla banorna som ligger i listan.": "The project has changed since the toolpaths were calculated. Recalculate and load the new toolpaths?\n\nNo = run the old toolpaths in the list.",
+"GRBL startade om mitt i programmet (strömavbrott, störning eller återställning). Programmet stoppades. Positionen kan vara fel: nollställ X, Y och Z igen innan du fortsätter.": "GRBL restarted in the middle of the program (power loss, interference or reset). The program was stopped. The position may be wrong: zero X, Y and Z again before you continue."
 },
 "templates": [
 [
@@ -1391,8 +1396,8 @@
 "{0}\n\nCheck the USB cable and that no other program (Candle, UGS) has the port open. On Linux you may need to be in the dialout group."
 ],
 [
-"Vy {0} klar. Lossa stången och vrid den {1} MOT DIG (ovansidan rullar mot framkanten). Spänn fast den mot samma anslag. Sätt i fräs {{tools}}. Nolla sedan X mot stångens vänstra ände och Y mot framkanten (Hjälp att sätta X/Y), och Z med plattan. Tryck Starta för {2}.",
-"View {0} done. Loosen the bar and turn it {1} TOWARDS YOU (the top rolls towards the front edge). Clamp it against the same stop. Insert bit {{tools}}. Then zero X against the left end of the bar and Y against the front edge (Help setting X/Y), and Z with the plate. Press Start for {2}."
+"Vy {0} klar. Lossa stången och vrid den {1} MOT DIG (ovansidan rullar mot framkanten). Spänn fast den mot samma anslag. Sätt i fräs {2}. Nolla sedan X mot stångens vänstra ände och Y mot framkanten (Hjälp att sätta X/Y), och Z med plattan. Tryck Starta för {3}.",
+"View {0} done. Loosen the bar and turn it {1} TOWARDS YOU (the top rolls towards the front edge). Clamp it against the same stop. Insert bit {2}. Then zero X against the left end of the bar and Y against the front edge (Help setting X/Y), and Z with the plate. Press Start for {3}."
 ],
 [
 "första kanten {0}",
@@ -2277,6 +2282,22 @@
 [
 "Fräsen Ø{0} mm kom åt allt – inga mellanrum att fräsa.",
 "The Ø{0} mm bit reached everything – no gaps to cut."
+],
+[
+"Projektet {0} har ändringar som inte är sparade. Vill du spara dem?",
+"The project {0} has unsaved changes. Do you want to save them?"
+],
+[
+"{0}\n\nProjektet är inte sparat. Välj en annan mapp med Spara som.",
+"{0}\n\nThe project is not saved. Choose another folder with Save as."
+],
+[
+"{0} öppna linjer borras inte: borrning kräver cirklar eller slutna former.",
+"{0} open lines are not drilled: drilling needs circles or closed shapes."
+],
+[
+"Startdjupet ({0} mm) är lika djupt som eller djupare än djupet ({1} mm): inget fräses.",
+"The start depth ({0} mm) is as deep as or deeper than the depth ({1} mm): nothing is cut."
 ]
 ]
 }

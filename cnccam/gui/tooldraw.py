@@ -1,7 +1,6 @@
 """Ritning av en fräs med mått, för verktygsbiblioteket."""
 from __future__ import annotations
 
-import math
 
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QBrush, QFont, QLinearGradient

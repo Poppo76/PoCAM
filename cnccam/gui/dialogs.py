@@ -4,7 +4,6 @@ from __future__ import annotations
 import copy
 import uuid
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QGroupBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
                                QVBoxLayout, QWidget, QMessageBox, QLabel, QScrollArea,
@@ -336,7 +335,7 @@ class StockDialog(QDialog):
 
         self.w = dspin(s.width, 1, 2000, 1, 1)
         self.h = dspin(s.height, 1, 2000, 1, 1)
-        self.t = dspin(s.thickness, 0.1, 200, 0.5, 2)
+        self.t = dspin(s.thickness, 0.1, 500, 0.5, 2)
         self.ox = dspin(project.drawing_offset[0], -2000, 2000, 1, 2)
         self.oy = dspin(project.drawing_offset[1], -2000, 2000, 1, 2)
         fit = QPushButton("Materialet efter ritningen")
@@ -610,6 +609,13 @@ class StockDialog(QDialog):
         self.wx.setValue(mp.work_x)
         self.wy.setValue(mp.work_y)
         self.wz.setValue(mp.work_z)
+        self.tc.setCurrentIndex(max(0, self.tc.findData(mp.toolchange)))
+        self.cx.setValue(mp.change_x)
+        self.cy.setValue(mp.change_y)
+        self.plate.setValue(mp.probe_plate)
+        self.fa_on.setChecked(mp.feed_adapt)
+        self.fa_boost.setValue(mp.feed_boost)
+        self.fa_slot.setValue(int(round(mp.slot_feed * 100)))
 
     def center_drawing(self):
         x0, y0, x1, y1 = self.bounds

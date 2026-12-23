@@ -59,7 +59,7 @@ class TwoSidedDialog(QDialog):
         s = project.stock
         self.length = dspin(s.width, 1, 2000, 1, 1)
         self.width = dspin(s.height, 1, 2000, 1, 1)
-        self.thick = dspin(s.thickness, 0.1, 200, 0.5, 2)
+        self.thick = dspin(s.thickness, 0.1, 500, 0.5, 2)
         fs.addRow("Längd (X)", self.length)
         fs.addRow("Bredd (Y)", self.width)
         fs.addRow("Tjocklek (Z)", self.thick)
@@ -293,7 +293,7 @@ class RotaryDialog(QDialog):
                                   "stången</b> eller vrid den.")
 
     def _longest_along_bar(self):
-        from ..model3d import BAR_AXIS, angles_xyz, longest_axis, rotation_xyz
+        from ..model3d import BAR_AXIS, angles_xyz, longest_axis
         if self.model is None:
             return
         R = self._R()

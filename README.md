@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.6.6
+# POcam 2.7
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,39 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.7 (hela koden genomgången, över 30 rättningar):
+
+*Säkerhet vid maskinen*
+- **Två spännjärn i samma rörelse:** fräsen gick ner i rörelsens början och tillbaka genom det
+  första spännjärnet. Nu går den ner mellan dem.
+- **Verktygsbyte med höga spännjärn:** resan till bytesplatsen går över spännjärnen. Det gör
+  också *Åk till X0 Y0*.
+- **Startar GRBL om mitt i ett jobb** (strömavbrott, störning) stoppas sändningen med ett larm.
+  Förr skickades resten av programmet till en maskin som tappat nollpunkten.
+- **Stoppa pausar maskinen direkt**, medan frågan visas.
+- **Rätt jobb skickas:** bara ibockade bearbetningar, nyss ändrade banor räknas om, en öppnad
+  G-kodsfil ligger kvar när man ansluter och listan byts inte medan ett jobb körs.
+
+*Banor och G-kod*
+- Hål som är nästan lika stora som fräsen borras (de hoppades över utan varning).
+- Fickor och 3D grov med sidsteg över halva fräsen lämnar ingen ås i mitten.
+- En ny 3D-modell kan inte få den förra modellens höjdkarta.
+- Låga matningar avrundas rätt (15 mm/min blev 20).
+- Varningar när startdjupet är djupare än djupet och när öppna linjer ska borras.
+- Färdig G-kod: G10, verktygsbyten med G43 på samma rad, borrcykler som börjar under R, och
+  start mitt i en båge med *Starta från rad*.
+- DXF: speglade cirklar, block i block, block i rader och kolumner, och fler enheter. Ritningar
+  med många lösa streck öppnas mycket snabbare.
+
+*Spara och öppna*
+- **Frågan Spara / Spara inte / Avbryt** kommer när man stänger eller byter projekt, men bara om
+  något är osparat.
+- Filer skrivs helt eller inte alls, så ett avbrott förstör inte projektet. Ett trasigt
+  verktygsbibliotek sparas som `.bak` innan det ersätts.
+- Guiden rör inte det öppna projektet förrän den nya filen är inläst, och Spara skriver sedan
+  inte över det gamla projektets fil.
+- Projekt från nyare versioner går att öppna.
 
 Nytt i 2.6.6 (Runt om):
 - **En profil runt figuren skär inte längre av hållpinnarna.** Profilen följer modellens
@@ -1078,6 +1111,7 @@ venv/bin/python -m pytest
 |---|---|
 | `cnccam/geometry.py` | Läser DXF (ezdxf) och SVG (svgelements) |
 | `cnccam/tools.py` | Verktygsbiblioteket |
+| `cnccam/fileio.py` | Säker skrivning av filer (hela filen eller ingenting) |
 | `cnccam/project.py` | Material, maskin, bearbetningar, spara/öppna |
 | `cnccam/toolpath.py` | Beräknar banorna (Shapely/GEOS för offset) |
 | `cnccam/gcode.py` | Skriver G-kod för GRBL |

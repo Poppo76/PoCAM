@@ -607,7 +607,7 @@ def _raster_ordered(C, xs, ys, dy, tool, op, machine, skip, outside=None, C_true
         cut = (C[j] < -0.01) & ~skip[j]
         if not cut.any():
             continue
-        grown = cut | np.roll(cut, 1) | np.roll(cut, -1)
+        grown = _grow_runs(cut)
         if steep is not None:
             # Inte en ruta upp på en brant vägg: vid en lodrät vägg (en ruta bred, så
             # _skip_mask tar inte bort något) gick varje rad annars rakt upp till
@@ -723,7 +723,7 @@ def _raster_finish(C, xs, ys, dy, tool, op, machine, levels=True, skip=None, out
                 cut = cut & ~skip[j]
             if not cut.any():
                 continue
-            grown = cut | np.roll(cut, 1) | np.roll(cut, -1)
+            grown = _grow_runs(cut)
             if steep is not None:
                 grown &= cut | ~steep[j]    # inte upp på en lodrät vägg (höjdkurvorna tar den)
             cut = grown
@@ -828,7 +828,8 @@ def _offset_level(b: PathBuilder, C_safe, grid: Grid, T, z: float, prev: float, 
     även smala remsor längs X som raderna kunde missa."""
     from shapely.geometry import LineString
     from shapely.geometry.polygon import orient
-    from .toolpath import polygons_of, ring_coords, start_at_nearest, tour, nested_order
+    from .toolpath import (polygons_of, ring_coords, start_at_nearest, tour, nested_order,
+                           uncut_centres)
     sign = 1.0 if climb else -1.0
     allowed_safe = C_safe <= z + 1e-9
     areas = _level_regions(C_safe, grid, z)
@@ -841,6 +842,9 @@ def _offset_level(b: PathBuilder, C_safe, grid: Grid, T, z: float, prev: float, 
         while k < 2000:
             off = area if k == 0 else area.buffer(-k * step, join_style="round", quad_segs=8)
             ps = [p for p in polygons_of(off) if p.area > 1e-4]
+            if k:
+                ps = ps + uncut_centres(area, (k - 1) * step, tool.diameter / 2, step,
+                                        off if ps else None)
             if not ps:
                 break
             levels.append(ps)
@@ -926,7 +930,7 @@ def roughing(H, grid: Grid, tool: Tool, op, machine) -> Toolpath:
         tp.warnings.append("Det finns inget att grovfräsa.")
         return tp
     n = int(math.ceil(-lowest / stepdown - 1e-9))
-    levels = [-(-lowest) * (k + 1) / n for k in range(n)]
+    levels = [lowest * (k + 1) / n for k in range(n)]
     step = max(op.stepover_distance(tool, tool.diameter), grid.dy)
     rows = np.arange(0, grid.ny, max(1, int(round(step / grid.dy))))
     if rows[-1] != grid.ny - 1:
@@ -1163,6 +1167,15 @@ def _low_hop(b: PathBuilder, T, grid: Grid, target, z):
     b.plunge(z, here)
 
 
+def _grow_runs(cut: np.ndarray) -> np.ndarray:
+    """Sträckorna av True en ruta längre åt båda hållen (utan att gå runt kanten:
+    med np.roll fick rutan i andra änden av materialet också fräsas)."""
+    out = cut.copy()
+    out[1:] |= cut[:-1]
+    out[:-1] |= cut[1:]
+    return out
+
+
 def _runs(mask_row: np.ndarray) -> list[tuple[int, int]]:
     """Sammanhängande sträckor av True: [(start, slut), ...]."""
     m = np.concatenate([[False], mask_row, [False]])
@@ -1185,6 +1198,9 @@ def _link_ok(allowed, grid: Grid, a, b) -> bool:
 
 # ---------------------------------------------------------------------- koppling till projektet
 
+# Nycklarna innehåller id(model). Modellen sparas därför också här: så länge den
+# finns kvar kan ingen ny modell få samma id (förr kunde en ny modell då få den
+# förra modellens höjdkarta).
 _cache: dict = {}
 
 
@@ -1233,7 +1249,7 @@ def heightmap_for(model, project, res: float):
         # ihop med delen, pinnen syntes inte och tunna bitar hängde kvar.
         x0, x1 = float(P[:, :, 0].min()), float(P[:, :, 0].max())
         band = (x0 - BAR_GAP, x1 + BAR_GAP, float(s.height))
-    _cache.update(key=key, grid=grid, H=H, outline=None, placed=P, band=band,
+    _cache.update(key=key, model=model, grid=grid, H=H, outline=None, placed=P, band=band,
                   okey=(id(model), astuple(project.model_placement), s.width, s.height, s.thickness))
     return grid, H
 
@@ -1247,7 +1263,8 @@ def model_outline():
             _cache["outline"] = _outline_cache["outline"]
         else:
             _cache["outline"] = _outline_raster(P) if len(P) > 20000 else _outline_exact(P)
-            _outline_cache.update(key=okey, outline=_cache["outline"])
+            _outline_cache.update(key=okey, model=_cache.get("model"),
+                                  outline=_cache["outline"])
     return _cache.get("outline")
 
 

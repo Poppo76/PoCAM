@@ -770,7 +770,6 @@ def surface_shade(zt: np.ndarray, dx: float, dy: float, sigma: float = 1.2) -> n
 def tool_mesh(tool, length: float | None = None, cols: int = 32):
     """Verktygets form som en rotationskropp: skär (plan, kula eller V-spets),
     skaft ovanför skärlängden och en spännhylsa överst."""
-    import pyqtgraph.opengl as gl
     r = tool.diameter / 2
     rs = tool.shank_d() / 2
     fl = tool.flute_len()

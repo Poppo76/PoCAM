@@ -715,6 +715,10 @@ def generate(op: Operation, tool: Tool, drawing: Drawing | None, project: Projec
         _clear_copper(op, tool, shapes, b, stepdown, stepover, tp)
     b.retract(full=True)
     tp.moves = b.moves
+    if op.start_depth >= op.depth - 1e-9 and op.start_depth > 0 and \
+            not any(m.kind != RAPID for m in tp.moves):
+        tp.warnings.append(f"Startdjupet ({op.start_depth:g} mm) är lika djupt som eller djupare "
+                           f"än djupet ({op.depth:g} mm): inget fräses.")
     if op.depth > project.stock.thickness + 0.5:
         tp.warnings.append(f"Djupet {op.depth:g} mm är mer än 0,5 mm djupare än materialet "
                            f"({project.stock.thickness:g} mm). Fräsen går ner i offerskivan.")
@@ -1170,11 +1174,30 @@ def _pocket_rings(region, r: float, stepover: float) -> list[list[tuple[Polygon,
         polys = polygons_of(off)
         if not polys:
             break
+        if k:
+            polys = polys + uncut_centres(region, r + (k - 1) * stepover, r, stepover, off)
         rings_per_level.append(polys)
         k += 1
         if k > 2000:
             break
+    if k:
+        last = uncut_centres(region, r + (k - 1) * stepover, r, stepover, None)
+        if last:
+            rings_per_level.append(last)
     return rings_per_level
+
+
+def uncut_centres(region, d: float, r: float, stepover: float, inner) -> list[Polygon]:
+    """Det som blir kvar i mitten med stort sidsteg (över halva fräsdiametern).
+
+    En ring på avståndet ``d`` från kanten fräser in till ``d + r``. Finns ingen
+    nästa ring där (``inner``, avståndet ``d + stepover``) står en smal ås kvar i
+    mitten. Den fräses med ett extra varv längs åsens kant."""
+    if stepover <= r + 1e-9:
+        return []
+    left = region.buffer(-(d + r), join_style="round", quad_segs=12)
+    return [p for p in polygons_of(left)
+            if p.area > 1e-4 and (inner is None or not p.intersects(inner))]
 
 
 def _pocket(op, tool, shapes, b: PathBuilder, stepdown, stepover, tp):
@@ -1356,10 +1379,13 @@ def _drill(op, tool, shapes, b: PathBuilder, tp, stepdown=0.5, stepover=1.0):
     points = []
     big = []
     small = []
+    n_open = 0
     for s in shapes:
         if s.circle:
             cx, cy, cr = s.circle
-            if cr * 2 > tool.diameter * 1.05:
+            # Spiralen behöver minst 0,05 mm att gå runt i. Ett hål som är nästan
+            # lika stort som fräsen borras rakt ner (förr hoppades det över helt).
+            if cr * 2 > tool.diameter * 1.05 and cr - tool.diameter / 2 >= 0.05:
                 big.append(s)
             else:
                 points.append((cx, cy))
@@ -1368,6 +1394,11 @@ def _drill(op, tool, shapes, b: PathBuilder, tp, stepdown=0.5, stepover=1.0):
         elif s.closed:
             x0, y0, x1, y1 = s.bounds()
             points.append(((x0 + x1) / 2, (y0 + y1) / 2))
+        else:
+            n_open += 1
+    if n_open:
+        tp.warnings.append(f"{n_open} öppna linjer borras inte: borrning kräver cirklar eller "
+                           "slutna former.")
     if small:
         tp.warnings.append(f"{len(small)} hål är mindre än fräsen (minsta {min(small):g} mm): "
                            f"de blir {tool.diameter:g} mm. Välj en mindre fräs för dem.")
@@ -1819,7 +1850,7 @@ def check_tool_reach(tp: Toolpath, library=None) -> None:
     _check_tool_reach(tp)
     if library is None or (len(tp.warnings) == n0 and not tp.shank_noted):
         return
-    from .tools import reach, reaching_tool, FLAT, BALL
+    from .tools import reach, reaching_tool, FLAT
     cuts = [m.z for m in tp.moves if m.kind != RAPID]
     if not cuts:
         return

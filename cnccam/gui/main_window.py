@@ -19,9 +19,9 @@ from .. import crashlog
 from ..gcode import export
 from ..geometry import Drawing, load_drawing
 from ..project import (Operation, Project, PROFILE, POCKET, DRILL, OUTSIDE, ON, ROUGH3D,
-                       FINISH3D, OPS_3D, VCARVE, CHAMFER, ISOLATE, CLEAR_COPPER)
+                       OPS_3D, VCARVE, CHAMFER, ISOLATE, CLEAR_COPPER)
 from ..tools import VBIT
-from ..materials import MATERIALS, get_material
+from ..materials import get_material
 from ..model3d import (load_stl, model_size, place, Grid, rasterize, ModelPlacement, UNITS,
                        UNIT_NAMES, unit_factor, guess_unit, stock_for_model, machine_warnings)
 from .. import selection as sel
@@ -31,7 +31,7 @@ from .operations import OperationPanel, apply_tool_defaults
 from .view2d import DrawingView
 from ..model3d import model_shapes
 from .icons import icon
-from .theme import css as theme_css, col
+from .theme import css as theme_css
 from .view3d import ToolpathView3D
 from .stlclick import StlClickMixin
 from .simview import SimulationView
@@ -229,6 +229,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._update_title()
         self.refresh_all(fit=True)
         self.reset_history()
+        self._mark_saved()
 
     # ------------------------------------------------------------- meny
     def _build_toolbar(self):
@@ -418,10 +419,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         add(m, "Öppna loggmappen", self.open_log_folder)
 
     def save_project_as(self):
-        old, self.project_path = self.project_path, None
-        self.save_project()
-        if self.project_path is None:      # avbrutet: behåll det gamla namnet
-            self.project_path = old
+        return self.save_project(ask_name=True)
 
     def _build_language_button(self, tb):
         """Språkval: Svenska / English. Sparas och gäller efter omstart."""
@@ -649,13 +647,38 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._update_title()
         self.refresh_all(fit=True)
         self.reset_history()
+        self._mark_saved()
+
+    def _mark_saved(self):
+        """Projektet är likadant som på disken (eller nytt och tomt)."""
+        self._saved_state = self.project.to_json()
+
+    def has_unsaved_changes(self) -> bool:
+        """Finns det arbete som inte sparats? En bara inläst fil räknas inte."""
+        p = self.project
+        if not (p.operations or p.texts or p.clamps):
+            return False
+        return p.to_json() != getattr(self, "_saved_state", None)
+
+    def _ask_save(self) -> bool:
+        """Spara / Spara inte / Avbryt. True = det går bra att lämna projektet."""
+        name = self.project_path.name if self.project_path else "Nytt projekt"
+        box = QMessageBox(QMessageBox.Question, "Osparade ändringar",
+                          f"Projektet {name} har ändringar som inte är sparade. Vill du spara dem?",
+                          QMessageBox.NoButton, self)
+        save = box.addButton("Spara", QMessageBox.AcceptRole)
+        drop = box.addButton("Spara inte", QMessageBox.DestructiveRole)
+        cancel = box.addButton("Avbryt", QMessageBox.RejectRole)
+        box.setDefaultButton(save)
+        box.setEscapeButton(cancel)
+        box.exec()
+        if box.clickedButton() is save:
+            return self.save_project()
+        return box.clickedButton() is drop
 
     def _confirm_discard(self) -> bool:
-        if not self.project.operations:
-            return True
-        r = QMessageBox.question(self, "Nytt projekt", "Vill du lämna det nuvarande projektet? "
-                                 "Osparade ändringar försvinner.")
-        return r == QMessageBox.Yes
+        """Fråga om osparade ändringar innan projektet byts eller programmet stängs."""
+        return not self.has_unsaved_changes() or self._ask_save()
 
     def open_any(self):
         start = self.settings.value("last_dir", str(Path.home()))
@@ -674,7 +697,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         crashlog.note(f"Öppnar {fn}")
         ext = Path(fn).suffix.lower()
         if ext == ".cncp":
-            return self.load_project_file(fn)
+            return self._confirm_discard() and self.load_project_file(fn)
         if ext == ".stl":
             return self.load_model_file(fn)
         if ext in GCODE_EXT:
@@ -1679,7 +1702,6 @@ class MainWindow(StlClickMixin, QMainWindow):
         ``angle`` grader moturs runt mitten av det som ligger där. Hamnar något
         utanför materialet flyttas allt in, och materialet görs större vid behov."""
         from ..geometry import rotate_point
-        from ..text import text_shapes
         if self.drawing is None or not self.drawing.shapes:
             self.statusBar().showMessage("Det finns inget att vrida.", 4000)
             return False
@@ -1859,16 +1881,17 @@ class MainWindow(StlClickMixin, QMainWindow):
     def open_project(self):
         start = self.settings.value("last_dir", str(Path.home()))
         fn, _ = QFileDialog.getOpenFileName(self, "Öppna projekt", start, "POcam-projekt (*.cncp)")
-        if fn:
+        if fn and self._confirm_discard():
             self.load_project_file(fn)
 
     def load_project_file(self, fn: str):
         try:
-            self.project = Project.load(fn)
-            self._machine_defaults(self.project)
+            project = Project.load(fn)
+            self._machine_defaults(project)
         except Exception as e:
             QMessageBox.warning(self, "Kunde inte öppna projektet", str(e))
             return False
+        self.project = project           # först nu: ett fel ovan lämnar allt som det var
         self.project_path = Path(fn)
         self.raw_drawing = None
         self.model = None
@@ -1912,20 +1935,32 @@ class MainWindow(StlClickMixin, QMainWindow):
             self._update_title()
             self.refresh_all(fit=True)
             self.reset_history()
+            self._mark_saved()
         return True
 
-    def save_project(self):
-        if self.project_path is None:
+    def save_project(self, *_, ask_name: bool = False) -> bool:
+        """Spara projektet. False = avbrutet eller misslyckat."""
+        path = self.project_path
+        if path is None or ask_name:
             start = self.settings.value("last_dir", str(Path.home()))
             fn, _ = QFileDialog.getSaveFileName(self, "Spara projekt", start, "POcam-projekt (*.cncp)")
             if not fn:
-                return
+                return False
             if not fn.lower().endswith(".cncp"):
                 fn += ".cncp"
-            self.project_path = Path(fn)
-        self.project.save(self.project_path)
+            path = Path(fn)
+        try:
+            self.project.save(path)
+        except OSError as e:
+            QMessageBox.warning(self, "Kunde inte spara projektet",
+                                f"{e}\n\nProjektet är inte sparat. Välj en annan mapp med "
+                                "Spara som.")
+            return False
+        self.project_path = path
+        self._mark_saved()
         self._update_title()
-        self.statusBar().showMessage(f"Sparade {self.project_path.name}", 4000)
+        self.statusBar().showMessage(f"Sparade {path.name}", 4000)
+        return True
 
     def _update_title(self):
         name = self.project_path.name if self.project_path else "Nytt projekt"
@@ -2065,15 +2100,19 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.refresh_list()
 
     def closeEvent(self, ev):
-        if self._job is not None:
-            self._job.cancel()
-            self._job.wait(5000)
         mw = getattr(self, "machine_win", None)
         if mw is not None and mw.sender.connected and mw.sender.streaming:
             if QMessageBox.question(self, "Jobbet körs", "Ett jobb skickas till maskinen. "
                                     "Avsluta ändå? Maskinen stannar.") != QMessageBox.Yes:
                 ev.ignore()
                 return
+        if not self._confirm_discard():
+            ev.ignore()
+            return
+        # Först när det är klart att programmet ska stängas: avbryt beräkningen
+        if self._job is not None:
+            self._job.cancel()
+            self._job.wait(5000)
         if mw is not None:
             mw.shutdown()
         super().closeEvent(ev)

@@ -30,6 +30,7 @@ import shapely
 from shapely.geometry import box
 from shapely.ops import unary_union
 
+from .fileio import backup_broken, write_text
 from .tools import holder_radius
 
 EDGE_TOL = 1e-3          # en bana precis på avståndet (mm) räknas inte som för nära
@@ -165,6 +166,16 @@ def safe_rapid(project, a, b, r) -> list[tuple[float, float, float]]:
     if top is None:
         return []
     return [(a[0], a[1], top), (b[0], b[1], top)]
+
+
+def near_clamp(project, x: float, y: float, z: float, tool) -> bool:
+    """Kommer verktyget för nära något spännjärn om det står i (x, y) på höjden z?"""
+    zm = max(float(getattr(project, "clamp_z_margin", 3.0)), 0.0)
+    m_xy = max(float(getattr(project, "clamp_margin", 3.0)), 0.0)
+    P = np.array([[x, y]], float)
+    return any(z < c["z"] + zm - 1e-6 and
+               bool(_seg_hits(P, P, c, reach(tool, z, c) + m_xy)[0])
+               for c in clamp_list(project))
 
 
 def lift_rapids(tp, project) -> int:
@@ -361,10 +372,14 @@ def avoid(tp, project) -> dict[int, int]:
                 merged[-1][2].add(k)
             else:
                 merged.append([t0, t1, {k}])
+        last = None               # där förra spännjärnet i samma rörelse tog slut
         for t0, t1, ks in merged:
             if t0 > 1e-9:
                 if lifted:
-                    come_down(p.x, p.y, p.z, q.kind, q.f)
+                    # Mellan två spännjärn i samma rörelse: ner där det förra slutar.
+                    # Förr gick fräsen ner i rörelsens början, dvs. bakåt tvärs
+                    # igenom det spännjärn den just lyfts över.
+                    come_down(*(last or (p.x, p.y, p.z)), q.kind, q.f)
                     lifted = False
                 out.append(Move(q.kind, *point(p, q, t0), q.f))
             if not lifted:
@@ -479,7 +494,8 @@ def load_clamp_types(path: _Path | None = None) -> dict[str, ClampType]:
                 if t.w > 0 and t.h > 0:
                     user[t.key] = t
             order = [k for k in data.get("order", []) if isinstance(k, str)]
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, AttributeError):
+            backup_broken(path)          # skrivs annars över nästa gång man sparar
             user, order = {}, []
     items = dict(BUILTIN_CLAMP_TYPES)
     items.update(user)
@@ -501,8 +517,7 @@ def save_clamp_types(types: dict[str, ClampType], path: _Path | None = None) -> 
             if k not in BUILTIN_CLAMP_TYPES or BUILTIN_CLAMP_TYPES[k] != t]
     order = list(types)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_json.dumps({"types": keep, "order": order}, indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    write_text(path, _json.dumps({"types": keep, "order": order}, indent=2, ensure_ascii=False))
     items = dict(BUILTIN_CLAMP_TYPES)
     items.update({d["key"]: _type_from_dict(d) for d in keep})
     CLAMP_TYPES.clear()

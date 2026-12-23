@@ -8,10 +8,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QColorDialog, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QScrollArea, QVBoxLayout)
 
 from .. import library as lib
-from ..materials import BUILTIN_MATERIALS, MATERIALS, Material
+from ..materials import BUILTIN_MATERIALS, MATERIALS
 from .widgets import dspin, ispin
 from .theme import col
 

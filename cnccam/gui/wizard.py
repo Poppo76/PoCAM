@@ -9,15 +9,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget, QMessageBox)
 
 from .. import selection as sel
 from ..materials import MATERIALS
 from ..model3d import model_size
-from ..project import (PROFILE, POCKET, DRILL, ROUGH3D, FINISH3D, VCARVE, OUTSIDE, ON,
-                       ORIGIN_XY_NAMES)
+from ..project import (PROFILE, POCKET, DRILL, ROUGH3D, FINISH3D, VCARVE, OUTSIDE, ON)
 from ..tools import FLAT, BALL, VBIT
 from .widgets import dspin
 from .theme import col
@@ -278,9 +277,26 @@ class GuideDialog(QDialog):
         self.t_preview.setFont(f)
         self.t_preview.setText(self.t_edit.text() or "Abc")
 
-    def _start_text(self):
+    def _may_replace(self) -> bool:
+        """Guiden börjar ett nytt jobb: fråga en gång om osparade ändringar."""
+        if not getattr(self, "_replace_ok", False):
+            self._replace_ok = self.win._confirm_discard()
+        return self._replace_ok
+
+    def _new_job(self):
+        """Det gamla projektet är ersatt: Spara ska inte skriva över dess fil."""
         w = self.win
         w.project.operations.clear()
+        w.panel.set_operations(w.project.operations)
+        w._prune_results()
+        w.project_path = None
+        w._update_title()
+
+    def _start_text(self):
+        if not self._may_replace():
+            return
+        w = self.win
+        self._new_job()
         w.project.texts.clear()
         w.raw_drawing = w.drawing = None
         w.model = w.placed_model = None
@@ -532,28 +548,23 @@ class GuideDialog(QDialog):
         if not fn:
             return
         w = self.win
-        w.project.operations.clear()
-        w.raw_drawing = w.drawing = None
-        w.model = w.placed_model = None
-        w.model_shapes = []
-        w.project.drawing_path = w.project.model_path = ""
-        if not w.open_image(fn):
+        if not self._may_replace() or not w.open_image(fn):
             return
+        self._new_job()
         self.kind = "3d" if w.model is not None else "2d"
         self.thick.setValue(w.project.stock.thickness)
         self._show(self.p_material)
 
     def _load(self, fn: str):
         w = self.win
-        w.project.operations.clear()
+        if not self._may_replace():
+            return
+        # Läs in först: går filen inte att läsa är det öppna projektet orört
         is3d = fn.lower().endswith(".stl")
-        w.raw_drawing = w.drawing = None
-        w.model = w.placed_model = None
-        w.model_shapes = []
-        w.project.drawing_path = w.project.model_path = ""
         ok = w.load_model_file(fn) if is3d else w.load_drawing_file(fn)
         if not ok:
             return
+        self._new_job()
         self.kind = "3d" if is3d else "2d"
         if is3d:
             self.thick.setValue(w.project.stock.thickness)   # så att modellen ryms
@@ -623,7 +634,6 @@ class GuideDialog(QDialog):
             return
         x, y, z = model_size(w.model)
         pl = w.project.model_placement
-        s = w.project.stock
         # Modellen visas i 1:1 (eller den storlek den redan har). Djupet följer
         # bredden i samma proportion; det plattas aldrig till efter materialet.
         self._m_base = (x, z, pl.scale)

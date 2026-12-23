@@ -117,24 +117,37 @@ def _load_dxf(path: Path) -> list[Shape]:
 
     doc = ezdxf.readfile(str(path))
     msp = doc.modelspace()
-    # DXF-enheter: 4 = mm, 1 = tum, 5 = cm, 6 = m. 0 = okänt (vi antar mm).
+    # DXF-enheter ($INSUNITS). 4 = mm, 0 = okänt (vi antar mm).
     units = doc.header.get("$INSUNITS", 4)
-    scale = {1: 25.4, 5: 10.0, 6: 1000.0}.get(units, 1.0)
+    scale = {1: 25.4, 2: 304.8, 5: 10.0, 6: 1000.0, 8: 25.4e-6, 9: 0.0254, 10: 914.4,
+             13: 0.001, 14: 100.0}.get(units, 1.0)
 
     shapes: list[Shape] = []
     supported = "LINE LWPOLYLINE POLYLINE CIRCLE ARC SPLINE ELLIPSE"
+    kinds = set(supported.split())
     entities = []
-    for e in msp.query(supported + " INSERT"):
-        if e.dxftype() == "INSERT":
-            # Block: lös upp till vanliga entiteter
-            entities.extend(x for x in e.virtual_entities() if x.dxftype() in supported.split())
-        else:
-            entities.append(e)
+
+    def collect(items, depth=0):
+        for e in items:
+            if e.dxftype() == "INSERT":
+                # Block: lös upp till vanliga entiteter, även block inuti block
+                if depth < 16:
+                    if e.mcount > 1:             # block i rader och kolumner
+                        for one in e.multi_insert():
+                            collect(one.virtual_entities(), depth + 1)
+                    else:
+                        collect(e.virtual_entities(), depth + 1)
+            elif e.dxftype() in kinds:
+                entities.append(e)
+
+    collect(msp.query(supported + " INSERT"))
 
     for e in entities:
         layer = e.dxf.get("layer", "0")
         if e.dxftype() == "CIRCLE":
-            c = e.dxf.center
+            # Mitten ligger i cirkelns eget koordinatsystem (speglade ritningar har
+            # normalen nedåt, och då är X omvänt)
+            c = e.ocs().to_wcs(e.dxf.center)
             r = e.dxf.radius
             pts = _circle_points(c.x, c.y, r)
             shapes.append(Shape(pts * scale, True, (c.x * scale, c.y * scale, r * scale), layer))
@@ -228,31 +241,65 @@ def join_open_shapes(shapes: list[Shape], tol: float = JOIN_TOL) -> list[Shape]:
     Kedjor som slutar där de börjar markeras som slutna.
     """
     closed = [s for s in shapes if s.closed]
-    open_ = [s.points.copy() for s in shapes if not s.closed]
-    open_layers = [s.layer for s in shapes if not s.closed]
+    segs = [(s.points.copy(), s.layer) for s in shapes if not s.closed]
+    # Ändpunkterna i ett rutnät med tolerans stora rutor, så att grannarna hittas
+    # direkt. Förr jämfördes alla mot alla: en ritning med tiotusentals lösa
+    # streck tog minuter att öppna.
+    cells: dict[tuple[int, int], set[int]] = {}
+
+    def cell(p) -> tuple[int, int]:
+        return int(math.floor(p[0] / tol)), int(math.floor(p[1] / tol))
+
+    def near(p) -> set[int]:
+        cx, cy = cell(p)
+        return {i for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                for i in cells.get((cx + dx, cy + dy), ())}
+
+    def close(p, q) -> bool:
+        return math.hypot(p[0] - q[0], p[1] - q[1]) < tol
+
+    def take(i: int) -> None:
+        for p in (segs[i][0][0], segs[i][0][-1]):
+            cells.get(cell(p), set()).discard(i)
+
+    for i, (pts, _) in enumerate(segs):
+        for p in (pts[0], pts[-1]):
+            cells.setdefault(cell(p), set()).add(i)
+    used = [False] * len(segs)
     chains: list[tuple[np.ndarray, str]] = []
-    while open_:
-        chain = open_.pop(0)
-        layer = open_layers.pop(0)
-        changed = True
-        while changed:
-            changed = False
-            for i, seg in enumerate(open_):
-                if np.linalg.norm(chain[-1] - seg[0]) < tol:
-                    chain = np.vstack([chain, seg[1:]])
-                elif np.linalg.norm(chain[-1] - seg[-1]) < tol:
-                    chain = np.vstack([chain, seg[::-1][1:]])
-                elif np.linalg.norm(chain[0] - seg[-1]) < tol:
-                    chain = np.vstack([seg[:-1], chain])
-                elif np.linalg.norm(chain[0] - seg[0]) < tol:
-                    chain = np.vstack([seg[::-1][:-1], chain])
+    for first, (pts, layer) in enumerate(segs):
+        if used[first]:
+            continue
+        used[first] = True
+        take(first)
+        before: list[np.ndarray] = []        # bitar före starten, närmast först
+        after: list[np.ndarray] = [pts]
+        start, end = pts[0], pts[-1]
+        n = len(pts)
+        while not (n > 2 and close(start, end)):        # en sluten kedja är klar
+            for i in sorted(near(end) | near(start)):
+                seg = segs[i][0]
+                if close(end, seg[0]):
+                    after.append(seg[1:])
+                    end = seg[-1]
+                elif close(end, seg[-1]):
+                    after.append(seg[::-1][1:])
+                    end = seg[0]
+                elif close(start, seg[-1]):
+                    before.append(seg[:-1])
+                    start = seg[0]
+                elif close(start, seg[0]):
+                    before.append(seg[::-1][:-1])
+                    start = seg[-1]
                 else:
                     continue
-                open_.pop(i)
-                open_layers.pop(i)
-                changed = True
+                used[i] = True
+                take(i)
+                n += len(seg) - 1
                 break
-        chains.append((chain, layer))
+            else:
+                break
+        chains.append((np.vstack(before[::-1] + after), layer))
     result = list(closed)
     for c, layer in chains:
         is_closed = len(c) > 2 and np.linalg.norm(c[0] - c[-1]) < tol

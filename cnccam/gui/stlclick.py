@@ -228,7 +228,6 @@ class StlClickMixin:
 
     def pick_menu(self, pick, index=None, uv=None) -> QMenu:
         menu = QMenu(self)
-        z = pick.floor if pick.floor is not None else pick.z
         head = f"Z {sp.fmt_mm(pick.z)} under materialets ovansida"
         if abs(pick.z) < 0.005:
             head = "Z 0 mm (materialets ovansida)"

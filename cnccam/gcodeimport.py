@@ -204,6 +204,14 @@ def parse(text: str) -> ParsedGcode:
             elif g in ("28", "30", "53"):
                 warn("g" + g, f"Rad {n}: G{g} (maskinkoordinater/hemläge) visas inte i simuleringen.")
                 vals = {k: v for k, v in vals.items() if k not in "XYZ"}
+            elif g == "10":
+                # Nollpunkten ändras, maskinen rör sig inte. L20: läget där fräsen
+                # står får de angivna koordinaterna (t.ex. efter mätning av Z).
+                if vals.get("L") == 20:
+                    st.x = unit(vals["X"]) if "X" in vals else st.x
+                    st.y = unit(vals["Y"]) if "Y" in vals else st.y
+                    st.z = unit(vals["Z"]) if "Z" in vals else st.z
+                vals = {k: v for k, v in vals.items() if k not in "XYZ"}
             elif g == "92":
                 warn("g92", f"Rad {n}: G92 flyttar nollpunkten. Simuleringen kan hamna fel.")
                 vals = {}
@@ -261,7 +269,12 @@ def parse(text: str) -> ParsedGcode:
                 st.peck_q = abs(unit(vals["Q"]))
             r = st.retract_r if st.retract_r is not None else st.z
             z_start = st.z
-            add(RAPID, x, y, st.z)
+            if st.z < r - 1e-9:
+                # Fräsen står under R: upp först, sedan i sidled (som LinuxCNC och Mach3)
+                add(RAPID, st.x, st.y, r)
+                add(RAPID, x, y, r)
+            else:
+                add(RAPID, x, y, st.z)
             add(RAPID, x, y, max(r, zb))
             if st.motion in ("83", "73") and st.peck_q > 0:
                 depth = r
@@ -376,6 +389,25 @@ def grbl_parts(text: str, split: bool = True) -> tuple[list[GrblPart], list[str]
     def note(key):
         changed[key] = changed.get(key, 0) + 1
 
+    def supported(ln: str) -> str:
+        """Raden utan koder som GRBL inte känner till (och utan T)."""
+        removed = [f"{a}{v}" for a, v in WORD_RE.findall(ln)
+                   if (a == "G" and _gnum(v) in GRBL_SKIP_G)
+                   or (a == "M" and _gnum(v) in GRBL_SKIP_M)]
+        new = ln
+        for w in removed:
+            new = re.sub(r"(?<![A-Z0-9.])" + re.escape(w[0]) + r"\s*" + re.escape(w[1:])
+                         + r"(?![0-9.])", "", new)
+        # Ord som hör till de borttagna koderna (H till G43, D till G41)
+        if any(w.startswith("G43") for w in removed):
+            new = re.sub(r"H\s*\d+", "", new)
+        if any(w[:3] in ("G41", "G42") for w in removed):
+            new = re.sub(r"D\s*\d+", "", new)
+        if removed:
+            note("skip")
+        new = re.sub(r"T\s*\d+", "", new)      # GRBL ignorerar T, men ta bort för säkerhets skull
+        return re.sub(r"\s+", " ", new).strip()
+
     for raw in text.splitlines():
         line = _strip(raw)
         if not line or line.startswith("%"):
@@ -394,7 +426,7 @@ def grbl_parts(text: str, split: bool = True) -> tuple[list[GrblPart], list[str]
                 spindle = "M" + m
             elif m in ("5", "2", "30"):
                 spindle = None
-        if any(k in vals for k in "XYZ") and not any(g in ("28", "30", "53", "92") for g in gs):
+        if any(k in vals for k in "XYZ") and not any(g in ("10", "28", "30", "53", "92") for g in gs):
             moved = True
         for g in gs:
             if g == "90":
@@ -437,7 +469,10 @@ def grbl_parts(text: str, split: bool = True) -> tuple[list[GrblPart], list[str]
             f = vals.get("F", feed)
             xy = "".join(f"{a}{_fmt(v)}" for a, v in (("X", x), ("Y", y)) if v is not None)
             out.append(f"({'G' + cyc} {xy} Z{_fmt(zb)} R{_fmt(r)} som vanliga rörelser)")
-            out.append(f"G0 {xy}".strip())
+            if z is not None and z < r - 1e-9:
+                out.append(f"G0 Z{_fmt(r)}")       # upp ur materialet före förflyttningen
+            if xy:
+                out.append(f"G0 {xy}")
             out.append(f"G0 Z{_fmt(max(r, zb))}")
             if cyc in ("83", "73") and peck > 0:
                 depth = r
@@ -458,7 +493,6 @@ def grbl_parts(text: str, split: bool = True) -> tuple[list[GrblPart], list[str]
             z = end_z
             note("cycle")
             continue
-        new = line
         if "6" in ms:
             t = f"T{next_tool}" if next_tool is not None else "nästa verktyg"
             rest = re.sub(r"M0*6(?![0-9.])|T\s*\d+", "", line).strip()
@@ -490,31 +524,19 @@ def grbl_parts(text: str, split: bool = True) -> tuple[list[GrblPart], list[str]
                 if spindle:
                     out.append(f"{spindle} S{_fmt(rpm or 0)}" if rpm else spindle)
                 note("m6")
+            rest = supported(rest)
             if re.search(r"[A-Z]", rest):
                 out.append(rest)
             continue
         # Ta bort koder som GRBL inte känner till
-        removed = []
-        for a, v in WORD_RE.findall(line):
-            g = _gnum(v)
-            if (a == "G" and g in GRBL_SKIP_G) or (a == "M" and g in GRBL_SKIP_M):
-                removed.append(f"{a}{v}")
-        if removed:
-            for w in removed:
-                new = re.sub(r"(?<![A-Z0-9.])" + re.escape(w) + r"(?![0-9.])", "", new)
-            # Ord som hör till de borttagna koderna (H till G43, D till G41)
-            if any(w.startswith("G43") for w in removed):
-                new = re.sub(r"H\s*\d+", "", new)
-            if any(w[:3] in ("G41", "G42") for w in removed):
-                new = re.sub(r"D\s*\d+", "", new)
-            note("skip")
-        new = re.sub(r"T\s*\d+", "", new)      # GRBL ignorerar T, men ta bort för säkerhets skull
-        new = re.sub(r"\s+", " ", new).strip()
+        new = supported(line)
         if not re.search(r"[A-Z]", new):
             if line.strip():
                 out.append(f"({line} borttagen)")
             continue
-        if "Z" in vals and absolute:
+        if "Z" in vals and any(g in ("28", "30", "53") for g in gs):
+            z = None                     # maskinkoordinater: höjden är okänd
+        elif "Z" in vals and absolute and not ("10" in gs and vals.get("L") != 20):
             z = vals["Z"]
         out.append(new if new != line else raw)
     if changed.get("cycle"):

@@ -15,8 +15,9 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QComboBox, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QInputDialog,
                                QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-                               QVBoxLayout, QWidget, QSizePolicy)
+                               QVBoxLayout, QSizePolicy)
 
+from ..clamps import clear_height
 from ..gcode import build_jobs
 from ..sender import (GrblSender, Program, touch_plate_commands, zero_commands, resume_text,
                       edge_zero_command, center_zero_command, move_description, homing_info,
@@ -48,6 +49,7 @@ class MachineWindow(QDialog):
         self.sender = GrblSender()
         self.settings = QSettings("cnccam", "cnccam")
         self.jobs = []
+        self.external = None        # namnet på en öppnad G-kodsfil (annars projektets banor)
         self.job_index = 0
         self.mode = None            # None, "job", "probe"
         self.started = 0.0
@@ -227,7 +229,7 @@ class MachineWindow(QDialog):
         self.job_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         btn_reload = QPushButton("Hämta banorna")
         btn_reload.setToolTip("Läs in de aktuella verktygsbanorna igen")
-        btn_reload.clicked.connect(self.load_jobs)
+        btn_reload.clicked.connect(lambda _=False: self.reload_jobs())
         row.addWidget(self.job_combo, 1)
         row.addWidget(btn_reload)
         v.addLayout(row)
@@ -395,7 +397,8 @@ class MachineWindow(QDialog):
         self._set_connected(True)
         self.sender.request_settings()      # t.ex. $22 (hemkörning på/av)
         self.zero_guard = ZeroGuard()
-        self.load_jobs()
+        if not self.external:            # en öppnad G-kodsfil ligger kvar i listan
+            self.load_jobs()
 
     def _set_connected(self, on: bool):
         self.btn_conn.setText("Koppla från" if on else "Anslut")
@@ -472,7 +475,9 @@ class MachineWindow(QDialog):
             QMessageBox.information(self, "Åk till X0 Y0", "Maskinen måste vara ansluten och redo "
                                     "(inte larm eller rörelse).")
             return
-        z = self.main.project.machine.safe_z - self.main.project.stock.origin()[2]
+        # Över spännjärnen också, om det finns några
+        z = max(self.main.project.machine.safe_z, clear_height(self.main.project) or 0.0) \
+            - self.main.project.stock.origin()[2]
         s = self.main.project.stock
         far = max(abs(st.wpos[0]), abs(st.wpos[1])) > max(s.width, s.height) + 20
         warn = ("\n\nOBS: det är längre än materialet. Nollpunkten ser fel ut, sätt X och Y "
@@ -564,12 +569,24 @@ class MachineWindow(QDialog):
         self.job_index = 0
         self._update_buttons()
 
+    def reload_jobs(self):
+        """Hämta banorna: räkna om dem först om något ändrats i projektet."""
+        if self.sender.streaming:
+            QMessageBox.information(self, "Ett jobb körs", "Vänta tills jobbet som körs är klart.")
+            return
+        if self.main.ensure_generated():
+            self.load_jobs()
+
     def load_jobs(self):
+        """Projektets banor (bara de bearbetningar som är ibockade) som jobb."""
+        if self.sender.streaming:
+            return                       # byt inte jobblistan under ett jobb som körs
         self.external = None
         name = "jobb"
         if self.main.project_path:
             name = self.main.project_path.stem
-        self.jobs = build_jobs(self.main.toolpaths, self.main.project, name + ".nc", for_sender=True)
+        self.jobs = build_jobs(self.main._shown_toolpaths_all(), self.main.project,
+                               name + ".nc", for_sender=True)
         self.job_combo.clear()
         for i, (p, text, tps) in enumerate(self.jobs, 1):
             tools = ", ".join(dict.fromkeys(tp.tool.name for tp in tps))
@@ -590,11 +607,21 @@ class MachineWindow(QDialog):
                                 f"Maskinen är i läget {st}. Den måste vara Redo (Idle). "
                                 "Vid larm: tryck Lås upp.")
             return
+        if not self.external and self.main._dirty:
+            r = QMessageBox.question(
+                self, "Projektet har ändrats",
+                "Projektet har ändrats sedan banorna räknades. Räkna om och hämta de nya "
+                "banorna?\n\nNej = kör de gamla banorna som ligger i listan.",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
+            if r == QMessageBox.Yes:
+                self.reload_jobs()       # listan kan ha ändrats: låt användaren välja igen
+            if r != QMessageBox.No:
+                return
         i = self.job_combo.currentIndex()
         p, text, tps = self.jobs[i]
         tools = ", ".join(dict.fromkeys(tp.tool.name for tp in tps))
         s = self.main.project.stock
-        if getattr(self, "external", None):
+        if self.external:
             stock_q = ("<li>Är materialet ordentligt fast?</li>"
                        "<li>Är nollpunkten satt där filen har sin X0 Y0 Z0?</li>")
         else:
@@ -690,8 +717,15 @@ class MachineWindow(QDialog):
 
     def stop(self):
         crashlog.note("Maskin: stop")
+        # Pausa direkt: maskinen ska inte fräsa vidare medan frågan visas
+        state = self.sender.status.state
+        held = state.startswith("Run") and not self.sender.paused
+        if held:
+            self.sender.hold()
         if QMessageBox.question(self, "Stoppa", "Stoppa jobbet? Det går att fortsätta senare "
                                 "med Starta från rad.") != QMessageBox.Yes:
+            if held and not self.sender.paused:      # inte om ett fel kom under tiden
+                self.sender.resume()
             return
         self._remember_stop()
         self.sender.stop()
@@ -748,7 +782,8 @@ class MachineWindow(QDialog):
         self._notice("Höjdkartan är inläst och G-koden följer nu ytan. Nollställ inte Z. "
                      "Ta bort klämman och tryck Hämta banorna, sedan Starta.", "#2e7d32")
         self.probe_map_ready.emit()
-        self.load_jobs()
+        if not self.external:
+            self.load_jobs()
 
     def _show_map(self):
         pm = self.main.project.probe_map
@@ -807,7 +842,11 @@ class MachineWindow(QDialog):
                 self._append("!! " + e.text)
                 hint = (" Jogga sedan bort från brytaren och sätt X, Y och Z igen."
                         if e.data in (1, 2, 3) else "")
-                self._notice(e.text + ". Tryck Lås upp ($X) när det är åtgärdat." + hint, "#c62828")
+                if e.data == "restart":
+                    self._notice(e.text, "#c62828")
+                else:
+                    self._notice(e.text + ". Tryck Lås upp ($X) när det är åtgärdat." + hint,
+                                 "#c62828")
                 self._remember_stop()
                 self.mode = None
             elif e.kind == "pause":
@@ -873,14 +912,14 @@ class MachineWindow(QDialog):
                     getattr(self.main.project.model_placement, "sides", 4) == 2 else "ett kvarts varv"
                 self._notice(f"Vy {n_side - 1} klar. Lossa stången och vrid den {quarter} MOT DIG "
                              "(ovansidan rullar mot framkanten). Spänn fast den mot samma anslag. "
-                             "Sätt i fräs {tools}. Nolla sedan X mot stångens vänstra ände och Y mot "
+                             f"Sätt i fräs {tools}. Nolla sedan X mot stångens vänstra ände och Y mot "
                              "framkanten (Hjälp att sätta X/Y), och Z med plattan. "
                              f"Tryck Starta för {p.name}.", "#ef6c00")
                 self.job_combo.setCurrentIndex(nxt)
                 return
             where = ""
             if self.main.project.probe_reference() is not None and not side \
-                    and not getattr(self, "external", None):
+                    and not self.external:
                 where = " vid höjdkartans nollpunkt (knappen Mät Z åker dit)"
             self._notice(f"Klart när maskinen stannat. Nästa: {p.name}. Byt till fräs "
                          f"{tools}.{side} Mät Z med touch plate{where} (X och Y ska vara "

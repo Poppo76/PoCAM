@@ -10,6 +10,7 @@ import uuid
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from .fileio import write_text
 from .model3d import ModelPlacement
 
 PROFILE = "profile"
@@ -159,6 +160,13 @@ class Machine:
         """(maxfart X/Y/Z i mm/min, acceleration X/Y/Z i mm/s²) som GRBL $110-$122."""
         return ((self.rapid_rate, self.rapid_y, self.rapid_z),
                 (self.accel, self.accel_y, self.accel_z))
+
+
+def _known(cls, d: dict | None):
+    """Skapa ``cls`` av fälten den känner till (en projektfil från en nyare
+    version kan ha fler, och den ska ändå gå att öppna)."""
+    names = cls.__dataclass_fields__
+    return cls(**{k: v for k, v in (d or {}).items() if k in names})
 
 
 def machine_profiles() -> dict[str, Machine]:
@@ -327,7 +335,7 @@ class Project:
         return json.dumps(d, indent=2, ensure_ascii=False)
 
     def save(self, path: str | Path) -> None:
-        Path(path).write_text(self.to_json(), encoding="utf-8")
+        write_text(path, self.to_json())
 
     @staticmethod
     def load(path: str | Path) -> "Project":
@@ -337,8 +345,8 @@ class Project:
     def from_json(text: str) -> "Project":
         d = json.loads(text)
         p = Project()
-        p.stock = Stock(**d.get("stock", {}))
-        p.machine = Machine(**d.get("machine", {}))
+        p.stock = _known(Stock, d.get("stock"))
+        p.machine = _known(Machine, d.get("machine"))
         # Äldre projekt skrev S1000 för fullt varv på LUNYEE. Med $30=12000 (eller 10000)
         # gav det bara ca 8 % varvtal. S = varvtal fungerar för alla $30-värden.
         if p.machine.profile == "lunyee_ultra" and p.machine.s_max == 1000:
@@ -351,7 +359,7 @@ class Project:
         p.drawing_path = d.get("drawing_path", "")
         p.drawing_offset = tuple(d.get("drawing_offset", (0.0, 0.0)))
         p.model_path = d.get("model_path", "")
-        p.model_placement = ModelPlacement(**d.get("model_placement", {}))
+        p.model_placement = _known(ModelPlacement, d.get("model_placement"))
         p.material = d.get("material", "wood")
         p.texts = d.get("texts", [])
         p.operations = [Operation.from_dict(o) for o in d.get("operations", [])]

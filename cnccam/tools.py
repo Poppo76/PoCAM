@@ -10,6 +10,8 @@ import uuid
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from .fileio import backup_broken, write_text
+
 # Verktygstyper
 FLAT = "flat"      # Planfräs (rak ände)
 BALL = "ball"      # Kulfräs
@@ -173,8 +175,10 @@ class ToolLibrary:
                     self.tools.extend(added)
                     self.save()
                 return
-            except (OSError, ValueError, TypeError):
-                pass  # Trasig fil: börja om med standardverktygen
+            except (OSError, ValueError, TypeError, AttributeError):
+                # Trasig fil: börja om med standardverktygen, men spara en kopia
+                # (tools.json.bak) så att de egna verktygen går att rädda
+                backup_broken(self.path)
         self.tools = default_tools()
         self.save()
 
@@ -182,7 +186,7 @@ class ToolLibrary:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {"tools": [t.to_dict() for t in self.tools],
                 "seen_defaults": [t.id for t in default_tools()]}
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        write_text(self.path, json.dumps(data, indent=2, ensure_ascii=False))
 
     def get(self, tool_id: str) -> Tool | None:
         return next((t for t in self.tools if t.id == tool_id), None)
