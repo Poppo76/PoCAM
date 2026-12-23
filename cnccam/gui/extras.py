@@ -5,11 +5,14 @@ import math
 import copy
 from pathlib import Path
 
+import numpy as np
+
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QLabel, QMessageBox,
                                QPlainTextEdit, QPushButton, QVBoxLayout)
 
 from .. import probe as pr
+from ..model3d import model_size
 from .widgets import dspin
 from .theme import col
 
@@ -151,7 +154,7 @@ class TwoSidedDialog(QDialog):
 class RotaryDialog(QDialog):
     """Runt om (3+1): stången vrids för hand ett kvarts varv mellan sidorna."""
 
-    def __init__(self, project, size, parent=None):
+    def __init__(self, project, size, parent=None, model=None):
         super().__init__(parent)
         self.setWindowTitle("Runt om")
         self.setMinimumWidth(560)
@@ -195,45 +198,132 @@ class RotaryDialog(QDialog):
         self.bar_z.setToolTip("Stångens höjd (Z) när vy 1 ligger uppåt.")
         self.length = dspin(s.width, 1, 1000, 1, 1)
         self.tab = dspin(pl.tab, 0, 20, 0.5, 1)
-        self.tab.setToolTip("En fyrkantig pinne längs stångens mittlinje som håller delen kvar i "
+        self.tab.setToolTip("Fyrkantiga pinnar (sidans mått) som håller delen kvar i "
                             "ändarna tills alla sidor är frästa. Sågas av och putsas efteråt.")
         self.view = QComboBox()
         for n in range(4):
             self.view.addItem(f"Vy {n + 1}", n)
         self.view.setCurrentIndex(pl.side % 4)
+        # Modellens vridning (X, Y, Z i grader). Hållarna sitter i stångens ändar,
+        # så modellens längsta sida ska normalt gå längs stången (X): annars
+        # hamnar hållarna på en hög figurs sidor i stället för i topp och botten.
+        from ..model3d import angles_xyz, orientation
+        self.model = None if model is None else np.asarray(model, float).reshape(-1, 3)
+        self.size0 = (sx, sy, sz)
+        self.angles0 = angles_xyz(orientation(pl))
+        self.rx, self.ry, self.rz = (dspin(v, -360, 360, 90, 1) for v in self.angles0)
+        for w, ax in ((self.rx, "X"), (self.ry, "Y"), (self.rz, "Z")):
+            w.setSuffix(" °")
+            w.setToolTip(f"Vrid modellen runt {ax}-axeln (stången ligger längs X). "
+                         "Pilarna tar 90° åt gången, men du kan skriva vilken vinkel som helst.")
+        rot = QHBoxLayout()
+        for lbl, w in (("X", self.rx), ("Y", self.ry), ("Z", self.rz)):
+            rot.addWidget(QLabel(lbl))
+            rot.addWidget(w, 1)
+        self.longest = QPushButton("Längsta sidan längs stången")
+        self.longest.setToolTip("Vrid modellen så att dess längsta sida går längs stången. "
+                                "För en hög figur: hållarna hamnar i dess topp och botten.")
+        self.longest.clicked.connect(self._longest_along_bar)
+        self.rot_info = _info("")
         f.addRow("Sidor", self.sides)
+        f.addRow("Vrid modellen", rot)
+        f.addRow(self.longest)
+        f.addRow(self.rot_info)
         f.addRow("Stångens längd (X)", self.length)
         f.addRow("Stångens bredd (Y)", self.bar_y)
         f.addRow("Stångens höjd (Z)", self.bar_z)
         f.addRow("Överlapp förbi mitten", self.overlap)
         f.addRow("Hållpinne i ändarna", self.tab)
+        self.tab_at = QComboBox()
+        self.tab_at.addItem("Längs stångens mittlinje", "center")
+        self.tab_at.addItem("Från modellens högsta och lägsta punkt", "ends")
+        self.tab_at.setCurrentIndex(max(0, self.tab_at.findData(getattr(pl, "tab_at", "center"))))
+        self.tab_at.setToolTip("Mittlinjen: en pinne genom stångens mitt.\nHögsta och lägsta "
+                               "punkt: en pinne i varje ände, från där modellen sticker ut "
+                               "längst (t.ex. öronen) rakt ut till stångens ände. Då blir det "
+                               "minst att putsa.")
+        f.addRow("Pinnarna sitter", self.tab_at)
         f.addRow("Visa i 2D/3D/Simulera", self.view)
-        mx, my, mz = sx * pl.scale, sy * pl.scale, sz * pl.scale
-        f.addRow(_info(f"Modellen är {mx:.1f} mm lång (X) och {my:.1f} × {mz:.1f} mm i "
-                       "tvärsnitt (Y × Z). Ta en stång som är några mm grövre och minst "
-                       "2 × fräsdiametern + 10 mm längre."))
+        self.size_info = _info("")
+        f.addRow(self.size_info)
         fit = QPushButton("Anpassa stången efter modellen")
         fit.setToolTip("Bredd och höjd = modellen + 2 mm, längd = modellen + 20 mm.")
-
-        def _fit():
-            self.length.setValue(math.ceil(mx + 20))
-            self.bar_y.setValue(math.ceil(my + 2))
-            self.bar_z.setValue(math.ceil(mz + 2))
-        fit.clicked.connect(_fit)
+        fit.clicked.connect(self._fit)
         f.addRow(fit)
         lay.addWidget(g)
+        for w in (self.rx, self.ry, self.rz):
+            w.valueChanged.connect(self._update_size_info)
+        if not pl.rotary and self.model is not None:
+            # Slås Runt om på: lägg längsta sidan längs stången från början
+            self._longest_along_bar()
+        self._update_size_info()
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.apply)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
+    def _R(self):
+        from ..model3d import rotation_xyz
+        return rotation_xyz(self.rx.value(), self.ry.value(), self.rz.value())
+
+    def _rotated(self) -> bool:
+        return any(abs(w.value() - v) > 1e-6
+                   for w, v in zip((self.rx, self.ry, self.rz), self.angles0))
+
+    def _model_mm(self):
+        """Modellens mått (X längs stången, Y, Z) med dialogens vridning och skala."""
+        k = self.p.model_placement.scale
+        if self.model is not None:
+            size = model_size(self.model @ self._R().T)
+        else:
+            size = self.size0
+        return tuple(v * k for v in size)
+
+    def _update_size_info(self, *_):
+        mx, my, mz = self._model_mm()
+        self.size_info.setText(
+            f"Modellen blir {mx:.1f} mm lång (X) och {my:.1f} × {mz:.1f} mm i tvärsnitt "
+            "(Y × Z). Ta en stång som är några mm grövre och minst 2 × fräsdiametern + "
+            "10 mm längre.")
+        if mx + 1e-6 >= max(my, mz):
+            self.rot_info.setText("Hållarna sitter i modellens två ändar längs X.")
+        else:
+            self.rot_info.setText("⚠ Modellen är längre på tvären än längs stången: hållarna "
+                                  "hamnar på dess sidor. Tryck <b>Längsta sidan längs "
+                                  "stången</b> eller vrid den.")
+
+    def _longest_along_bar(self):
+        from ..model3d import BAR_AXIS, angles_xyz, longest_axis, rotation_xyz
+        if self.model is None:
+            return
+        R = self._R()
+        axis = longest_axis(model_size(self.model @ R.T))
+        if axis == "x":
+            return
+        for w, v in zip((self.rx, self.ry, self.rz), angles_xyz(BAR_AXIS[axis] @ R)):
+            w.blockSignals(True)
+            w.setValue(v)
+            w.blockSignals(False)
+        self._update_size_info()
+        self._fit()
+
+    def _fit(self):
+        mx, my, mz = self._model_mm()
+        self.length.setValue(math.ceil(mx + 20))
+        self.bar_y.setValue(math.ceil(my + 2))
+        self.bar_z.setValue(math.ceil(mz + 2))
+
     def apply(self):
         p = self.p
         pl = p.model_placement
         pl.rotary = self.on.isChecked()
+        if self._rotated():
+            from ..model3d import set_rotation
+            set_rotation(pl, self.rx.value(), self.ry.value(), self.rz.value())
         pl.sides = self.sides.currentData()
         pl.overlap = self.overlap.value()
         pl.tab = self.tab.value()
+        pl.tab_at = self.tab_at.currentData()
         if pl.rotary:
             p.two_sided = False           # bara det ena åt gången
             from ..model3d import rotary_sides

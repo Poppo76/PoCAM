@@ -31,9 +31,9 @@ class ToolDrawing(QWidget):
             return
         D, S = t.diameter, t.shank_d()
         fl, so = t.flute_len(), t.stickout_len()
-        collet_h = max(6.0, so * 0.25)
+        collet_h = t.holder_len()
         total_h = so + collet_h
-        cw_mm = max(S * 1.6, 8.0)
+        cw_mm = t.holder_dia()
         width_mm = max(D, cw_mm) + 2
         margin_l, margin_r, margin_t, margin_b = 12, 100, 14, 56
         k = min((self.width() - margin_l - margin_r) / width_mm,

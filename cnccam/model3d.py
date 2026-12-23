@@ -29,6 +29,9 @@ class ModelPlacement:
     side: int = 0               # vilken sida som ligger uppåt (0 … 3)
     overlap: float = 0.5        # så här långt under stångens mitt fräser varje sida
     tab: float = 4.0            # hållpinne längs mittlinjen (fyrkant, mm), 0 = ingen
+    # Var hållpinnarna sitter: "center" = längs stångens mittlinje (standard),
+    # "ends" = där modellen sticker ut längst i varje ände (t.ex. öronen)
+    tab_at: str = "center"
     # Fri vridning (3x3-matris som 9 tal), sätts när man väljer "den här ytan
     # uppåt/nedåt" i 3D-vyn. Görs före rot_x och rot_z. None = ingen.
     orient: tuple | None = None
@@ -84,22 +87,29 @@ def guess_unit(size) -> str | None:
     return None
 
 
-def stock_for_model(stock, size, margin: float = 5.0):
-    """Gör materialet så stort att modellen ryms i 1:1 (modellen skalas aldrig).
+def stock_for_model(stock, size, margin: float = 5.0, grow_only: bool = False):
+    """Gör materialet lika stort som modellen i 1:1 (modellen skalas aldrig).
 
-    Bredd och längd får ``margin`` mm runt om, tjockleken blir minst modellens
-    höjd (avrundad uppåt till 0,5 mm). Materialet krymps aldrig. Returnerar en
-    lista med det som ändrades, som text."""
+    Bredd och längd blir modellens plus ``margin`` mm runt om, tjockleken blir
+    modellens höjd (avrundad uppåt till 0,5 mm). Det gäller åt båda hållen, så
+    att materialet alltid följer den nya modellen och inte blir kvar i en
+    gammal storlek. Med ``grow_only`` görs materialet bara större, aldrig
+    mindre. Returnerar en lista med det som ändrades, som text."""
     x, y, z = (float(v) for v in size)
+    w = float(math.ceil(x + 2 * margin - 1e-9))
+    h = float(math.ceil(y + 2 * margin - 1e-9))
+    t = max(0.5, math.ceil(z * 2 - 1e-9) / 2)
+    if grow_only:
+        w, h, t = max(w, stock.width), max(h, stock.height), max(t, stock.thickness)
     changed = []
-    if x + 2 * margin > stock.width:
-        stock.width = float(math.ceil(x + 2 * margin))
+    if abs(w - stock.width) > 1e-6:
+        stock.width = w
         changed.append(f"bredd {stock.width:g} mm")
-    if y + 2 * margin > stock.height:
-        stock.height = float(math.ceil(y + 2 * margin))
+    if abs(h - stock.height) > 1e-6:
+        stock.height = h
         changed.append(f"längd {stock.height:g} mm")
-    if z > stock.thickness + 1e-6:
-        stock.thickness = math.ceil(z * 2 - 1e-9) / 2
+    if abs(t - stock.thickness) > 1e-6:
+        stock.thickness = t
         changed.append(f"tjocklek {stock.thickness:g} mm")
     return changed
 
@@ -181,6 +191,130 @@ def side_stock(stock, pl, side: int | None = None):
     if k % 2 == 0:
         return stock
     return replace(stock, height=stock.thickness, thickness=stock.height)
+
+
+# Runt om: vridningar som lägger modellens X, Y eller Z längs stången (X)
+BAR_AXIS = {
+    "x": np.eye(3),
+    "y": np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1]], float),   # Y -> X (vrid runt Z)
+    "z": np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float),   # Z -> X (tippa runt Y)
+}
+
+
+def longest_axis(size) -> str:
+    """Modellens längsta sida: "x", "y" eller "z" (X vinner vid lika)."""
+    x, y, z = (float(v) for v in size)
+    if z > max(x, y) + 1e-6:
+        return "z"
+    if y > x + 1e-6:
+        return "y"
+    return "x"
+
+
+def rotation_xyz(rx: float, ry: float, rz: float) -> np.ndarray:
+    """Vridning i grader: först runt X, sedan Y, sist Z (materialets axlar)."""
+    def m(axis, deg):
+        a = math.radians(deg)
+        c, s_ = math.cos(a), math.sin(a)
+        if axis == "x":
+            return np.array([[1, 0, 0], [0, c, -s_], [0, s_, c]])
+        if axis == "y":
+            return np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
+        return np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
+    return m("z", rz) @ m("y", ry) @ m("x", rx)
+
+
+def angles_xyz(R) -> tuple[float, float, float]:
+    """Vinklarna (X, Y, Z i grader) för vridningen R = rotation_xyz(X, Y, Z)."""
+    R = np.asarray(R, float)
+    sy = -float(np.clip(R[2, 0], -1.0, 1.0))
+    ry = math.degrees(math.asin(sy))
+    if abs(sy) < 1 - 1e-9:
+        rx = math.degrees(math.atan2(R[2, 1], R[2, 2]))
+        rz = math.degrees(math.atan2(R[1, 0], R[0, 0]))
+    else:                                   # X och Z vrider runt samma axel: lägg allt i X
+        rz = 0.0
+        rx = math.degrees(math.atan2(-R[1, 2], R[1, 1]))
+    out = []
+    for v in (rx, ry, rz):
+        v = round(v, 3) + 0.0
+        out.append(0.0 if abs(v) < 1e-9 else (180.0 if abs(v + 180) < 1e-6 else v))
+    return tuple(out)
+
+
+def set_rotation(pl, rx: float, ry: float, rz: float) -> None:
+    """Sätt modellens hela vridning till X, Y, Z grader (ersätter tippa/vrid)."""
+    R = rotation_xyz(rx, ry, rz)
+    R = np.where(np.abs(R) < 1e-9, 0.0, R)
+    R = np.where(np.abs(np.abs(R) - 1) < 1e-9, np.sign(R), R)
+    pl.orient = None if np.allclose(R, np.eye(3)) else tuple(float(v) for v in R.ravel())
+    pl.rot_x = pl.rot_z = 0
+
+
+def tab_anchors(P: np.ndarray, tab: float) -> list[tuple[float, float, float]]:
+    """Runt om: var hållpinnarna fäster i modellen, en i varje ände.
+
+    ``P`` är den placerade modellen (trianglar). För varje ände tas modellens
+    yttersta punkt längs X (t.ex. ett öras spets) och den del av modellen som
+    hänger ihop med den inom de ``tab`` mm som sticker ut längst. Pinnen sätts
+    mitt i den delen i Y och Z. Returnerar [(x, y, z) vänster, höger], där x är
+    modellens yttersta punkt.
+
+    Förr togs mitten av allt som stack ut i änden. Hade änden två spetsar (t.ex.
+    ett öra uppe och en tass nere) hamnade pinnen mitt emellan, i luften, och
+    nådde aldrig figuren."""
+    T = np.asarray(P, float).reshape(-1, 3, 3)
+    x0, x1 = float(T[:, :, 0].min()), float(T[:, :, 0].max())
+    out = []
+    for edge, sign in ((x0, 1.0), (x1, -1.0)):
+        dist = (T[:, :, 0] - edge) * sign            # hur långt in från änden
+        part = T[_tip_part(T, dist <= tab, int(np.argmin(dist.ravel())))]
+        pts = np.concatenate([part.reshape(-1, 3), part.mean(axis=1),
+                              (part[:, [0, 1, 2]] + part[:, [1, 2, 0]]).reshape(-1, 3) / 2])
+        q = pts[(pts[:, 0] - edge) * sign <= tab]
+        out.append((edge, float(q[:, 1].mean()), float(q[:, 2].mean())))
+    return out
+
+
+def pin_zones(model, project) -> list:
+    """Runt om: hållpinnarna sedda uppifrån i första vyn, som [(rektangel, ovansida)].
+
+    Samma pinnar som läggs i 3D-banornas höjdkarta (toolpath3d.heightmap_for):
+    längs mittlinjen, eller en i varje ände från modellens yttersta spetsar."""
+    from dataclasses import replace
+    from shapely.geometry import box
+    pl = project.model_placement
+    s = project.stock
+    t = float(getattr(pl, "tab", 0.0) or 0.0)
+    if not getattr(pl, "rotary", False) or t <= 0 or model is None:
+        return []
+    if getattr(pl, "tab_at", "center") != "ends":
+        return [(box(-1.0, s.height / 2 - t / 2, s.width + 1.0, s.height / 2 + t / 2),
+                 -s.thickness / 2 + t / 2)]
+    P = place(model, replace(pl, side=0), side_stock(s, pl, 0))
+    (xl, yl, zl), (xr, yr, zr) = tab_anchors(P, t)
+    return [(box(-1.0, yl - t / 2, xl + t / 2, yl + t / 2), zl + t / 2),
+            (box(xr - t / 2, yr - t / 2, s.width + 1.0, yr + t / 2), zr + t / 2)]
+
+
+def _tip_part(T: np.ndarray, near: np.ndarray, tip: int) -> np.ndarray:
+    """Trianglarna i änden som hänger ihop (delar hörn) med spetsens triangel.
+
+    ``near`` [n, 3] säger vilka hörn som ligger i änden, ``tip`` är det yttersta
+    hörnets index i ``T.reshape(-1, 3)``. Bara trianglar med något hörn i änden
+    räknas, så två spetsar som möts först längre in blir två delar."""
+    tri = np.nonzero(near.any(axis=1))[0]
+    _, vid = np.unique(np.round(T[tri].reshape(-1, 3), 6), axis=0, return_inverse=True)
+    vid = vid.reshape(-1, 3)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = int(vid.max()) + 1
+    g = coo_matrix((np.ones(2 * len(vid)), (np.concatenate([vid[:, 0], vid[:, 0]]),
+                                            np.concatenate([vid[:, 1], vid[:, 2]]))), shape=(n, n))
+    _, lab = connected_components(g, directed=False)
+    start = int(np.nonzero(tri == tip // 3)[0][0])
+    keep = lab[vid[:, 0]] == lab[vid[start, 0]]
+    return tri[keep]
 
 
 def rotary_sides(pl) -> list[int]:

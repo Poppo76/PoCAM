@@ -7,7 +7,7 @@ import math
 import numpy as np
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QSettings, QSize, QThread, Signal, QEventLoop
+from PySide6.QtCore import Qt, QTimer, QSettings, QSize, QThread, Signal, QEventLoop, QEvent
 from PySide6.QtGui import QAction, QKeySequence, QIcon
 from PySide6.QtWidgets import QWidget, QSizePolicy, QProgressBar, QPushButton
 from PySide6.QtWidgets import (QApplication, QMenu, QToolButton, QFileDialog, QLabel, QMainWindow, QMessageBox, QSplitter,
@@ -35,6 +35,7 @@ from .theme import css as theme_css, col
 from .view3d import ToolpathView3D
 from .stlclick import StlClickMixin
 from .simview import SimulationView
+from .busy import busy
 from .. import jobs, progress
 
 def _shape_key(s):
@@ -53,6 +54,8 @@ def _center(shapes):
             (min(v[1] for v in b) + max(v[3] for v in b)) / 2)
 
 
+GCODE_GLOB = "*.nc *.gcode *.ngc *.tap *.cnc *.gc"
+GCODE_EXT = (".nc", ".gcode", ".ngc", ".tap", ".cnc", ".gc")
 GERBER_GLOB = "*.gbr *.gtl *.gbl *.gko *.gm1 *.gml *.drl *.xln *.exc"
 
 
@@ -101,6 +104,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.library = ToolLibrary()
         from ..library import load_materials
         load_materials()                          # egna material (~/.cnccam/materials.json)
+        from ..clamps import load_clamp_types
+        load_clamp_types()                        # egna klamptyper (~/.cnccam/clamps.json)
+        self._place_type = ""                     # klamptypen som placeras
         self.project = Project()
         self._machine_defaults(self.project)
         self.project_path: Path | None = None
@@ -116,7 +122,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d = DrawingView()
         self.view3d = ToolpathView3D()
         self.tabs = QTabWidget()
-        self.tabs.setIconSize(QSize(20, 20))
+        self.tabs.setIconSize(QSize(16, 16))
         self.tabs.addTab(self.view2d, icon("tab2d"), "Ritning")
         self.tabs.addTab(self.view3d, icon("tab3d"), "Verktygsbanor 3D")
         self.simview = SimulationView()
@@ -132,6 +138,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel = OperationPanel(self.library)
         self.panel.set_advanced(self.settings.value("advanced", False, type=bool))
         self.panel.chk_adv.toggled.connect(lambda on: self.settings.setValue("advanced", on))
+        self.panel.chk_fit_stl.setChecked(self.fit_stock_to_stl())
+        self.panel.chk_fit_stl.toggled.connect(self.set_fit_stock_to_stl)
         scroll = QScrollArea()
         scroll.setWidget(self.panel)
         scroll.setWidgetResizable(True)
@@ -154,8 +162,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.current_changed.connect(self._op_selected)
         self.panel.use_selection.connect(self._use_selection)
         self.panel.add_text.connect(self.add_text)
+        self.panel.cut_gaps.connect(self.add_gap_pass)
         self.panel.machine_selected.connect(self.select_machine)
         self.panel.material_selected.connect(self.select_material)
+        self.panel.material_guide.connect(self.show_material_guide)
         self.panel.stock_size_changed.connect(self.set_stock_size)
         for kind, b in self.panel.btn_add.items():
             b.clicked.connect(lambda _=False, k=kind: self.add_operation(k))
@@ -165,6 +175,12 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.view2d.selection_moved.connect(self.move_selection)
         self.view2d.figure_drawn.connect(self.add_figure)
         self.view2d.item_double_clicked.connect(self.edit_item_at)
+        self.view2d.clamp_double_clicked.connect(self.edit_clamps)
+        self.view2d.clamp_moved.connect(self.move_clamp)
+        self.view2d.clamp_placed.connect(self.place_clamp_at)
+        self.view2d.clamp_rotate.connect(self.rotate_clamp)
+        self.view2d.clamp_delete.connect(self.delete_clamp)
+        self.view2d.clamp_resized.connect(self.resize_clamp)
         self.view2d.delete_pressed.connect(self.delete_selected_items)
         self.view2d.draw_cancelled.connect(lambda: self.set_draw_mode(None))
         self.view2d.can_drag = self.can_drag_selection
@@ -173,6 +189,14 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._geom_version = 0          # ökas när ritning, modell eller material ändras
         self._gen_sigs: dict = {}       # signaturer för banorna som visas
         self._dirty = False
+        # Ångra/gör om: projektet sparas en kort stund efter varje ändring
+        from ..history import History
+        self.history = History()
+        self._restoring = False
+        self._undo_timer = QTimer(self)
+        self._undo_timer.setSingleShot(True)
+        self._undo_timer.setInterval(400)
+        self._undo_timer.timeout.connect(self._checkpoint)
         self._job: GenerateWorker | None = None
         self._job_ok = False
         self.dowel_warnings = []
@@ -185,6 +209,17 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.gen_cancel.setToolTip("Avbryt beräkningen. Banorna från förra gången ligger kvar.")
         self.gen_cancel.clicked.connect(self.cancel_generate)
         self.gen_cancel.hide()
+        # Laddningsindikatorn: snurran längst ned till höger (och på Generera-knappen)
+        from .busy import BusyBadge, BusyState
+        self.busy_state = BusyState()
+        self.busy_badge = BusyBadge(16)
+        self.busy_badge.setObjectName("busybadge")
+        self.statusBar().addPermanentWidget(self.busy_badge)
+        self.busy_state.add(self.busy_badge)
+        self._gen_spin_angle = 0.0
+        self._gen_spin_timer = QTimer(self)
+        self._gen_spin_timer.setInterval(40)
+        self._gen_spin_timer.timeout.connect(self._spin_gen_button)
         self.statusBar().addPermanentWidget(self.gen_bar)
         self.statusBar().addPermanentWidget(self.gen_cancel)
 
@@ -193,13 +228,14 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.set_operations(self.project.operations)
         self._update_title()
         self.refresh_all(fit=True)
+        self.reset_history()
 
     # ------------------------------------------------------------- meny
     def _build_toolbar(self):
         tb = QToolBar("Verktyg")
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        tb.setIconSize(QSize(24, 24))
+        tb.setIconSize(QSize(20, 20))
         tb.setObjectName("mainbar")
         self.addToolBar(tb)
         self.toolbar = tb
@@ -282,12 +318,18 @@ class MainWindow(StlClickMixin, QMainWindow):
         m.addAction(A["clearfile"])
         add(m, "Spara som …", self.save_project_as, "Ctrl+Shift+S")
         add(m, "Öppna kretskort (Gerber) …", self.open_pcb, None, "pcb")
+        add(m, "Öppna G-kod (simulera och skicka) …", lambda: self.open_gcode(), "Ctrl+Shift+O", "simulate")
         m.addSeparator()
         m.addAction(A["export"])
         m.addSeparator()
         add(m, "Avsluta", self.close, "Ctrl+Q")
 
         m = mb.addMenu("Redigera")
+        self.act_undo = add(m, "Ångra", self.undo, "Ctrl+Z")
+        self.act_redo = add(m, "Gör om", self.redo, "Ctrl+Y")
+        self.act_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        m.aboutToShow.connect(self._update_undo_actions)
+        m.addSeparator()
         m.addMenu(self.select_menu)
         self.select_menu.setTitle("Markera")
         m.addSeparator()
@@ -315,6 +357,13 @@ class MainWindow(StlClickMixin, QMainWindow):
         m = mb.addMenu("Projekt")
         for k in ("material", "machine", "model", "tools", "flip", "rotate", "probe"):
             m.addAction(A[k])
+        add(m, "Materialguide (skärdata) …", self.show_material_guide, None, "material")
+        m.addSeparator()
+        pm = m.addMenu(icon("draw_clamp"), "Placera spännjärn")
+        pm.aboutToShow.connect(lambda pm=pm: self._fill_clamp_menu(pm, full=False))
+        add(m, "Rita spännjärn", lambda: self.set_draw_mode("clamp"), None, "draw_clamp")
+        self.act_clamps = add(m, "Spännjärn …", lambda: self.edit_clamps(), None, "draw_clamp")
+        add(m, "Klampbibliotek …", self.edit_clamp_library, None, "draw_clamp")
 
         m = mb.addMenu("Bearbetning")
         op_acts = []
@@ -330,8 +379,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         m.addAction(A["simulate"])
 
         m = mb.addMenu("Maskin")
+        add(m, "Kontroll före körning …", self.show_preflight, "F6", "generate")
         m.addAction(A["send"])
         m.addAction(A["machine"])
+        m.addSeparator()
+        add(m, "Planfräsa offerskivan …", self.surface_spoilboard, None, "pocket")
 
         m = mb.addMenu("Inställningar")
         lm = m.addMenu(icon("language"), "Språk / Language")
@@ -409,11 +461,14 @@ class MainWindow(StlClickMixin, QMainWindow):
             w.style().unpolish(w)
             w.style().polish(w)
         tb.setToolButtonStyle(Qt.ToolButtonIconOnly if mode == 2 else Qt.ToolButtonTextUnderIcon)
-        tb.setIconSize(QSize(24, 24) if mode == 0 else QSize(20, 20))
+        tb.setIconSize(QSize(20, 20) if mode == 0 else QSize(18, 18))
         for b in tb.findChildren(QToolButton):
             b.setToolButtonStyle(tb.toolButtonStyle())
+        g = tb.geometry()
         tb.adjustSize()
-        return tb.sizeHint().width()
+        width = tb.sizeHint().width()
+        tb.setGeometry(g)          # fönstret lägger ut fältet över hela bredden
+        return width
 
     def _fit_toolbar(self):
         if not hasattr(self, "_tb_widths"):
@@ -593,6 +648,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.set_operations(self.project.operations)
         self._update_title()
         self.refresh_all(fit=True)
+        self.reset_history()
 
     def _confirm_discard(self) -> bool:
         if not self.project.operations:
@@ -605,8 +661,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         start = self.settings.value("last_dir", str(Path.home()))
         fn, _ = QFileDialog.getOpenFileName(
             self, "Öppna", start,
-            f"Allt som kan öppnas (*.dxf *.svg *.stl *.cncp *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp {GERBER_GLOB});;"
+            f"Allt som kan öppnas (*.dxf *.svg *.stl *.cncp *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp {GERBER_GLOB} {GCODE_GLOB});;"
             "Ritningar (*.dxf *.svg);;3D-modeller (*.stl);;"
+            f"Färdig G-kod: simulera och skicka ({GCODE_GLOB});;"
             f"Kretskort: Gerber och borrfiler ({GERBER_GLOB});;"
             "Bilder: relief, litofan eller logga (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp);;"
             "Projekt (*.cncp)")
@@ -620,6 +677,8 @@ class MainWindow(StlClickMixin, QMainWindow):
             return self.load_project_file(fn)
         if ext == ".stl":
             return self.load_model_file(fn)
+        if ext in GCODE_EXT:
+            return self.open_gcode(fn)
         from ..pcb import is_gerber_path
         if is_gerber_path(fn) or Path(fn).is_dir():
             return self.open_pcb(fn)
@@ -627,6 +686,43 @@ class MainWindow(StlClickMixin, QMainWindow):
         if ext in IMAGE_EXT:
             return self.open_image(fn)
         return self.load_drawing_file(fn)
+
+    def open_gcode(self, fn: str | None = None) -> bool:
+        """Färdig G-kod (från POcam eller ett annat CAM-program): visa, simulera
+        och skicka den. Projektet som är öppet påverkas inte."""
+        if fn is None:
+            start = self.settings.value("last_dir", str(Path.home()))
+            fn, _ = QFileDialog.getOpenFileName(self, "Öppna G-kod", start,
+                                                f"G-kod ({GCODE_GLOB});;Alla filer (*)")
+            if not fn:
+                return False
+        from .gcodewindow import GcodeWindow
+        try:
+            with busy(self, f"Läser in {Path(fn).name} …"):
+                win = GcodeWindow(self, fn)
+        except Exception as e:
+            QMessageBox.warning(self, "Kunde inte läsa G-koden", str(e))
+            return False
+        self.settings.setValue("last_dir", str(Path(fn).parent))
+        self.gcode_win = win
+        win.show()
+        win.raise_()
+        return True
+
+    def send_external_jobs(self, jobs, name: str):
+        """Skicka färdig G-kod (från fönstret Öppna G-kod) i stället för projektets banor."""
+        from .machine import MachineWindow
+        if getattr(self, "machine_win", None) is None:
+            self.machine_win = MachineWindow(self)
+            self.machine_win.position.connect(self._machine_pos)
+            self.machine_win.probe_map_ready.connect(self._update_status)
+        if self.machine_win.sender.streaming:
+            QMessageBox.information(self, "Ett jobb körs", "Vänta tills jobbet som körs är klart.")
+            return False
+        self.machine_win.load_external(jobs, name)
+        self.machine_win.show()
+        self.machine_win.raise_()
+        return True
 
     def open_pcb(self, fn: str | None = None) -> bool:
         """Kretskortsguiden: Gerber och borrfiler blir ett nytt projekt."""
@@ -645,8 +741,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         if not dlg.exec() or dlg.board is None:
             return False
         self.settings.setValue("last_dir", str(dlg.folder))
-        project, drawing, warnings = pcb.make_project(dlg.board, self.library, dlg.options,
-                                                      machine=self.project.machine)
+        with busy(self, "Skapar kretskortsprojektet …"):
+            project, drawing, warnings = pcb.make_project(dlg.board, self.library, dlg.options,
+                                                          machine=self.project.machine)
         try:
             self.library.save()       # borrar som lades till för hålen
         except Exception:
@@ -659,10 +756,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.model_shapes = []
         self._segments = None
         self._reset_results()
-        self._apply_offset()
-        self.panel.set_operations(self.project.operations)
-        self._update_title()
-        self.refresh_all(fit=True)
+        with busy(self, "Förbereder kretskortet …"):
+            self._apply_offset()
+            self.panel.set_operations(self.project.operations)
+            self._update_title()
+            self.refresh_all(fit=True)
         if warnings:
             QMessageBox.information(self, "Kretskortet", "\n\n".join(warnings[:8]))
         self.statusBar().showMessage(
@@ -709,12 +807,13 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def load_model_file(self, fn: str, fit: bool = True) -> bool:
         """Läs in en STL-fil. Modellen hamnar alltid i 1:1 (aldrig skalad eller
-        tillplattad); är den större än materialet görs materialet större.
+        tillplattad), och materialet får modellens storlek plus 5 mm runt om.
 
         ``fit=False``: behåll placeringen och materialet som de är (används när
         bilddialogen redan har ställt in allt)."""
         try:
-            raw = load_stl(fn)
+            with busy(self, f"Läser in {Path(fn).name} …"):
+                raw = load_stl(fn)
         except Exception as e:
             QMessageBox.warning(self, "Kunde inte läsa 3D-modellen", str(e))
             return False
@@ -735,9 +834,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.model = tris
         pl.unit = unit
         self.project.model_path = str(Path(fn).resolve())
-        grew = self.place_model_true_scale() if fit else []
-        self._apply_model()
-        self.refresh_all(fit=True)
+        with busy(self, "Förbereder 3D-modellen …"):
+            grew = self.place_model_true_scale() if fit else []
+            self._apply_model()
+            self.refresh_all(fit=True)
         x, y, z = model_size(tris)
         msg = (f"Läste in {Path(fn).name}: {len(tris)} trianglar, "
                f"{x:.1f} × {y:.1f} × {z:.1f} mm")
@@ -745,7 +845,9 @@ class MainWindow(StlClickMixin, QMainWindow):
             msg += f" (filen var i {UNIT_NAMES[unit]})"
         msg += f". {self.scale_status()[0]}."
         if grew:
-            msg += " Materialet gjordes större så att modellen ryms: " + ", ".join(grew) + "."
+            msg += ((" Materialet anpassades efter modellen: " if self.fit_stock_to_stl()
+                    else " Materialet gjordes större så att modellen ryms: ")
+                   + ", ".join(grew) + ".")
         msg += " Klicka på modellen i 3D-fliken för att fräsa en ficka, ett hål eller en yta."
         self.statusBar().showMessage(msg, 12000)
         if fit:
@@ -777,31 +879,48 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def set_model_unit(self, unit: str) -> bool:
         """Byt enhet på den inlästa STL-filen (t.ex. tum → mm). Modellen räknas om
-        i alla led lika mycket, och materialet görs större vid behov."""
+        i alla led lika mycket, och materialet anpassas efter den nya storleken."""
         if self.model is None or unit not in UNITS:
             return False
         pl = self.project.model_placement
         old = pl.unit if pl.unit in UNITS else "mm"
         if old == unit:
             return False
-        self.model = self.model * (unit_factor(unit) / unit_factor(old))
-        pl.unit = unit
-        pl.x = pl.y = None
-        self._apply_model()
-        grew = stock_for_model(self.project.stock, model_size(self.placed_model))
-        self._apply_model()
-        self.refresh_all(fit=True)
+        with busy(self, "Räknar om 3D-modellen …"):
+            self.model = self.model * (unit_factor(unit) / unit_factor(old))
+            pl.unit = unit
+            pl.x = pl.y = None
+            self._apply_model()
+            grew = stock_for_model(self.project.stock, model_size(self.placed_model),
+                                   grow_only=not self.fit_stock_to_stl())
+            self._apply_model()
+            self.refresh_all(fit=True)
         x, y, z = model_size(self.model)
         msg = f"Filen räknas nu i {UNIT_NAMES[unit]}: {x:.1f} × {y:.1f} × {z:.1f} mm."
         if grew:
-            msg += " Materialet gjordes större: " + ", ".join(grew) + "."
+            msg += ((" Materialet anpassades efter modellen: " if self.fit_stock_to_stl()
+                    else " Materialet gjordes större så att modellen ryms: ")
+                   + ", ".join(grew) + ".")
         self.statusBar().showMessage(msg, 10000)
         return True
 
+    def fit_stock_to_stl(self) -> bool:
+        """Ska materialet få STL-modellens storlek vid inläsning? (Standard: ja.)
+        Av: materialet behåller sin storlek och görs bara större om modellen
+        inte ryms."""
+        return str(self.settings.value("fit_stock_to_stl", "true")).lower() != "false"
+
+    def set_fit_stock_to_stl(self, on: bool):
+        self.settings.setValue("fit_stock_to_stl", "true" if on else "false")
+        if self.panel.chk_fit_stl.isChecked() != bool(on):
+            self.panel.chk_fit_stl.setChecked(bool(on))
+
     def place_model_true_scale(self, margin: float = 5.0) -> list[str]:
         """Lägg en nyss inläst modell i 1:1 mitt på materialet: ingen skalning,
-        inget eget djup, ingen vridning. Materialet görs större (aldrig mindre)
-        så att modellen ryms. Returnerar det som ändrades på materialet."""
+        inget eget djup, ingen vridning. Med "Anpassa storleken efter STL-modellen"
+        (standard) får materialet modellens storlek plus ``margin`` mm runt om och
+        modellens höjd; utan den behålls materialet och görs bara större om
+        modellen inte ryms. Returnerar det som ändrades på materialet."""
         if self.model is None:
             return []
         pl = self.project.model_placement
@@ -813,7 +932,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         pl.depth = 0.0
         if getattr(pl, "rotary", False):
             return []                 # Runt om: stången ställs in under Runt om
-        return stock_for_model(self.project.stock, model_size(self.model), margin)
+        return stock_for_model(self.project.stock, model_size(self.model), margin,
+                               grow_only=not self.fit_stock_to_stl())
 
     # Äldre namn (modellen skalas inte längre om, den läggs i 1:1)
     fit_model_to_stock = place_model_true_scale
@@ -950,7 +1070,8 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def load_drawing_file(self, fn: str, place: bool = True) -> bool:
         try:
-            drawing = load_drawing(fn)
+            with busy(self, f"Läser in {Path(fn).name} …"):
+                drawing = load_drawing(fn)
         except Exception as e:  # visa felet i klartext
             QMessageBox.warning(self, "Kunde inte läsa ritningen", str(e))
             return False
@@ -972,8 +1093,9 @@ class MainWindow(StlClickMixin, QMainWindow):
             s = self.project.stock
             s.width = max(s.width, math.ceil(x1 - x0 + 10))
             s.height = max(s.height, math.ceil(y1 - y0 + 10))
-        self._apply_offset()
-        self.refresh_all(fit=True)
+        with busy(self, "Förbereder ritningen …"):
+            self._apply_offset()
+            self.refresh_all(fit=True)
         self.statusBar().showMessage(f"Läste in {len(drawing.shapes)} former från {Path(fn).name}", 5000)
         return True
 
@@ -1121,12 +1243,30 @@ class MainWindow(StlClickMixin, QMainWindow):
     def set_draw_mode(self, kind: str | None):
         """Rita linje, rektangel eller cirkel genom att dra i ritningen."""
         for k, b in getattr(self, "draw_buttons", {}).items():
-            b.setChecked(k == kind)
+            b.setChecked(k == kind or (k == "clamp" and kind == "place_clamp"))
         if kind and self.view2d.move_mode:
             self._toggle_move()
-        self.view2d.set_draw_mode(kind)
+        if kind == "place_clamp":
+            from ..clamps import CLAMP_TYPES
+            t = CLAMP_TYPES.get(self._place_type)
+            if t is None:
+                return self.set_draw_mode(None)
+            self.view2d.set_place_clamp(t.w, t.h, t.name)
+        else:
+            self.view2d.set_draw_mode(kind)
         if kind:
             self.tabs.setCurrentWidget(self.view2d)
+            if kind == "place_clamp":
+                self.statusBar().showMessage(
+                    f"{t.name} ({t.w:g} × {t.h:g} × {t.z:g} mm): klicka där spännjärnet "
+                    "sitter. Du kan lägga flera. R vrider 90°, Esc avslutar. Dra ett "
+                    "spännjärn för att flytta det.", 10000)
+                return
+            if kind == "clamp":
+                self.statusBar().showMessage(
+                    "Spännjärn: dra med musen från hörn till hörn där spännjärnet sitter. "
+                    "Dubbelklicka på ett spännjärn för höjd och mått. Esc avslutar.", 10000)
+                return
             from ..sketch import KIND_NAMES
             how = "från mitten och ut" if kind == "circle" else "från hörn till hörn" \
                 if kind == "rect" else "från start till slut"
@@ -1134,7 +1274,162 @@ class MainWindow(StlClickMixin, QMainWindow):
                                          "Dubbelklicka på en figur för exakta mått. Esc avslutar.",
                                          10000)
 
+    # ------------------------------------------------------------- spännjärn
+    def _sync_clamps(self):
+        self.view2d.set_clamps(self.project.clamps, self.project.clamp_margin)
+
+    def add_clamp(self, x0: float, y0: float, x1: float, y1: float) -> int | None:
+        """Ett nytt spännjärn från ett drag i ritningen. Returnerar dess nummer (0, 1, …)."""
+        from ..clamps import make_clamp
+        c = make_clamp(x0, y0, x1, y1)
+        if c is None:
+            self.statusBar().showMessage("Spännjärnet blev för litet (minst 1 × 1 mm).", 5000)
+            return None
+        self.project.clamps.append(c)
+        self._sync_clamps()
+        self._mark_dirty()
+        n = len(self.project.clamps)
+        self.statusBar().showMessage(
+            f"Spännjärn {n}: {c['w']:g} × {c['h']:g} mm, {c['z']:g} mm högt. Dubbelklicka "
+            "på det för att ändra höjden. Tryck Generera för att räkna om banorna.", 10000)
+        return n - 1
+
+    def start_place_clamp(self, key: str) -> bool:
+        """Välj en klamptyp ur biblioteket och placera den genom att klicka i ritningen."""
+        from ..clamps import CLAMP_TYPES
+        if key not in CLAMP_TYPES:
+            return False
+        self._place_type = key
+        self.settings.setValue("last_clamp_type", key)
+        self.set_draw_mode("place_clamp")
+        return True
+
+    def place_clamp_at(self, cx: float, cy: float, rotated: bool = False) -> int | None:
+        """Lägg ett spännjärn av vald typ med mitten i (cx, cy). Ger dess nummer."""
+        from ..clamps import CLAMP_TYPES, place_clamp
+        t = CLAMP_TYPES.get(self._place_type)
+        if t is None:
+            return None
+        c = place_clamp(t, cx, cy, rotated)
+        self.project.clamps.append(c)
+        n = len(self.project.clamps)
+        self.view2d.active_clamp = n - 1
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(
+            f"Spännjärn {n} ({t.name}) placerat. Klicka för fler, Esc avslutar. Dra det för "
+            "att flytta det. Tryck Generera för att räkna om banorna.", 10000)
+        return n - 1
+
+    def move_clamp(self, index: int, dx: float, dy: float) -> bool:
+        from ..clamps import move_clamp
+        if not 0 <= index < len(self.project.clamps) or not (dx or dy):
+            return False
+        c = self.project.clamps[index] = move_clamp(self.project.clamps[index], dx, dy)
+        self.view2d.active_clamp = index
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(
+            f"Spännjärn {index + 1} flyttat till X {c['x']:g} Y {c['y']:g}. Tryck Generera "
+            "för att räkna om banorna.", 8000)
+        return True
+
+    def resize_clamp(self, index: int, x: float, y: float, w: float, h: float) -> bool:
+        """Spännjärnet drogs i en kant eller ett hörn: nytt läge och ny storlek.
+        Stämmer måtten inte längre med klamptypen blir det eget mått (namnet behålls)."""
+        from ..clamps import CLAMP_TYPES, matches_type
+        if not 0 <= index < len(self.project.clamps) or w < 1 or h < 1:
+            return False
+        c = dict(self.project.clamps[index])
+        c.update(x=round(x, 3), y=round(y, 3), w=round(w, 3), h=round(h, 3))
+        t = CLAMP_TYPES.get(c.get("type") or "")
+        if t is not None and not matches_type(c, t):
+            c.pop("type", None)
+            c.setdefault("name", t.name)
+        self.project.clamps[index] = c
+        self.view2d.active_clamp = index
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(
+            f"Spännjärn {index + 1}: {c['w']:g} × {c['h']:g} mm. Tryck Generera för att "
+            "räkna om banorna.", 8000)
+        return True
+
+    def rotate_clamp(self, index: int) -> bool:
+        from ..clamps import rotate_clamp
+        if not 0 <= index < len(self.project.clamps):
+            return False
+        self.project.clamps[index] = rotate_clamp(self.project.clamps[index])
+        self.view2d.active_clamp = index
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(f"Spännjärn {index + 1} vridet 90°.", 5000)
+        return True
+
+    def delete_clamp(self, index: int) -> bool:
+        if not 0 <= index < len(self.project.clamps):
+            return False
+        del self.project.clamps[index]
+        self.view2d.active_clamp = -1
+        self._sync_clamps()
+        self._mark_dirty()
+        self.statusBar().showMessage(f"Tog bort spännjärn {index + 1}.", 5000)
+        return True
+
+    def edit_clamp_library(self, current: str | None = None) -> bool:
+        """Klampbiblioteket: typer med namn, bredd, djup och höjd. Spännjärn av
+        en ändrad typ får de nya måtten."""
+        from .. import clamps
+        from .librarydialogs import ClampLibraryDialog
+        old = copy.deepcopy(clamps.CLAMP_TYPES)
+        dlg = ClampLibraryDialog(current, self)
+        if not dlg.exec():
+            return False
+        n = clamps.apply_type_changes(self.project.clamps, old, clamps.CLAMP_TYPES)
+        if n:
+            self._sync_clamps()
+            self._mark_dirty()
+            self.statusBar().showMessage(f"{n} spännjärn fick klamptypens nya mått.", 8000)
+        return True
+
+    def _fill_clamp_menu(self, menu: QMenu, full: bool = True):
+        """Menyn under knappen Spännjärn: klamptyperna att placera och resten."""
+        from ..clamps import CLAMP_TYPES, type_label
+        menu.clear()
+        if full:
+            menu.addSection(tr("Placera (klicka i ritningen)"))
+        for k, t in CLAMP_TYPES.items():
+            a = menu.addAction(icon("draw_clamp"), type_label(t))
+            a.setToolTip(t.description)
+            a.triggered.connect(lambda _=False, k=k: self.start_place_clamp(k))
+        if not full:
+            return
+        menu.addSeparator()
+        menu.addAction(tr("Rita eget (dra från hörn till hörn)"),
+                       lambda: self.set_draw_mode("clamp"))
+        menu.addAction(tr("Spännjärnlista …"), lambda: self.edit_clamps())
+        menu.addAction(tr("Klampbibliotek …"), lambda: self.edit_clamp_library())
+        if self.view2d.draw_mode in ("clamp", "place_clamp"):
+            menu.addSeparator()
+            menu.addAction(tr("Sluta placera (Esc)"), lambda: self.set_draw_mode(None))
+
+    def edit_clamps(self, select: int = -1) -> bool:
+        """Lista med spännjärnen: mått, höjd och avstånd. Tar bort med knapparna."""
+        from .clampdialog import ClampDialog
+        dlg = ClampDialog(self.project.clamps, self.project.clamp_margin,
+                          self.project.clamp_z_margin, select, self)
+        if not dlg.exec():
+            return False
+        self.project.clamps = dlg.result_clamps()
+        self.project.clamp_margin = dlg.margin.value()
+        self.project.clamp_z_margin = dlg.z_margin.value()
+        self._sync_clamps()
+        self._mark_dirty()
+        return True
+
     def add_figure(self, kind: str, x0: float, y0: float, x1: float, y1: float):
+        if kind == "clamp":
+            return self.add_clamp(x0, y0, x1, y1)
         from ..sketch import figure_from_drag, describe
         spec = figure_from_drag(kind, x0, y0, x1, y1)
         if spec is None:
@@ -1206,11 +1501,10 @@ class MainWindow(StlClickMixin, QMainWindow):
         """Små knappar uppe till vänster i ritningsfönstret: vrid allt."""
         bar = QWidget(self.view2d)
         bar.setObjectName("rotatebar")
-        bar.setStyleSheet(f"#rotatebar {{ background: {col('panel')}; border: 1px solid "
-                          f"{col('border')}; border-radius: 4px; }}")
+        bar.setAttribute(Qt.WA_StyledBackground, True)   # stilen kommer från temat
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(4, 2, 4, 2)
-        lay.setSpacing(2)
+        lay.setSpacing(1)
         self.rotate_buttons = {}
         self.view_acts = {}
 
@@ -1218,7 +1512,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             b = QToolButton(bar)
             b.setText(text)
             b.setIcon(icon(ic))
-            b.setIconSize(QSize(20, 20))
+            b.setIconSize(QSize(16, 16))
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setAutoRaise(True)
             b.setToolTip(tip + (f" ({shortcut})" if shortcut else ""))
@@ -1246,30 +1540,82 @@ class MainWindow(StlClickMixin, QMainWindow):
         btn("refresh", "Uppdatera", "refresh", "Uppdatera vy: rita om allt (ritning, banor, 3D och "
             "simulering) från början, så att inget gammalt ligger kvar", self.refresh_view, "Ctrl+F5")
         sep = QLabel("Rita")
-        sep.setStyleSheet(f"color: {col('muted')}; padding-left: 10px")
+        sep.setStyleSheet("padding-left: 8px; padding-right: 2px")
         lay.addWidget(sep)
         self.draw_buttons = {}
         for k, text, tip in (("line", "Linje", "Rita en linje: dra från start till slut"),
                              ("rect", "Rektangel", "Rita en rektangel: dra från hörn till hörn"),
-                             ("circle", "Cirkel", "Rita en cirkel: dra från mitten och ut")):
+                             ("circle", "Cirkel", "Rita en cirkel: dra från mitten och ut"),
+                             ("clamp", "Spännjärn", "Rita ut ett spännjärn (hinder): dra från "
+                              "hörn till hörn där det sitter. Banorna håller avstånd och "
+                              "programmet varnar vid krock")):
             b = QToolButton(bar)
             b.setText(text)
             b.setIcon(icon("draw_" + k))
-            b.setIconSize(QSize(20, 20))
+            b.setIconSize(QSize(16, 16))
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setAutoRaise(True)
             b.setCheckable(True)
-            b.setToolTip(tip + ". Dubbelklicka på en figur för exakta mått, Delete tar bort.")
-            b.clicked.connect(lambda on, kk=k: self.set_draw_mode(kk if on else None))
+            b.setToolTip(tip + (". Dubbelklicka på ett spännjärn för höjd och mått."
+                                if k == "clamp" else
+                                ". Dubbelklicka på en figur för exakta mått, Delete tar bort."))
+            if k == "clamp":
+                # Spännjärn: en meny med klamptyperna (placera), rita eget, listan
+                # och biblioteket
+                b.setToolTip("Spännjärn: välj en klamptyp och klicka där den sitter, dra "
+                             "sedan spännjärnen dit du vill. Rita eget, ändra listan eller "
+                             "klampbiblioteket finns också i menyn.")
+                cm = QMenu(b)
+                cm.aboutToShow.connect(lambda cm=cm: self._fill_clamp_menu(cm))
+                b.setMenu(cm)
+                b.setPopupMode(QToolButton.InstantPopup)
+            else:
+                b.clicked.connect(lambda on, kk=k: self.set_draw_mode(kk if on else None))
             lay.addWidget(b)
             self.draw_buttons[k] = b
         lbl = QLabel("Vrid")
-        lbl.setStyleSheet(f"color: {col('muted')}; padding-left: 2px")
+        lbl.setStyleSheet("padding-left: 4px; padding-right: 2px")
         lay.insertWidget(0, lbl)
+        self._rotate_labels = (lbl, sep)
         bar.adjustSize()
         bar.move(8, 8)
         bar.show()
         self.rotate_bar = bar
+        self._rotate_bar_compact = False
+        self.view2d.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        # Ritverktygen: text bredvid ikonerna när det får plats, annars bara
+        # ikoner (texten syns som verktygstips), så att inget hamnar utanför kanten
+        if obj is getattr(self, "view2d", None) and ev.type() == QEvent.Resize:
+            self._fit_rotate_bar()
+        return super().eventFilter(obj, ev)
+
+    def _fit_rotate_bar(self):
+        """0 = text på alla, 1 = bara ikon på vyknapparna, 2 = bara ikoner."""
+        bar = getattr(self, "rotate_bar", None)
+        if bar is None:
+            return
+        room = self.view2d.width() - 16
+        rb, db = self.rotate_buttons, self.draw_buttons
+        minor = [rb[k] for k in ("any", "fit", "center", "refresh") if k in rb]
+        rest = [b for k, b in rb.items() if k not in ("ccw", "cw") and b not in minor] + list(db.values())
+
+        def set_level(level):
+            for b in minor:
+                b.setToolButtonStyle(Qt.ToolButtonIconOnly if level >= 1 else Qt.ToolButtonTextBesideIcon)
+            for b in rest:
+                b.setToolButtonStyle(Qt.ToolButtonIconOnly if level >= 2 else Qt.ToolButtonTextBesideIcon)
+            for lab in self._rotate_labels:
+                lab.setVisible(level < 2)
+            bar.layout().activate()
+            bar.adjustSize()
+
+        for level in (0, 1, 2):
+            set_level(level)
+            if bar.sizeHint().width() <= room:
+                break
+        self._rotate_bar_compact = level
 
     def raw_bounds(self):
         """Filens ritning vriden men inte flyttad (drawing_offset läggs till efteråt)."""
@@ -1378,12 +1724,14 @@ class MainWindow(StlClickMixin, QMainWindow):
             my = s.height / 2 if pl.y is None else pl.y
             pl.x, pl.y = (round(v, 4) for v in rotate_point(mx, my, angle, *c))
             pl.rot_z = round((pl.rot_z + angle) % 360, 6)
-            self._apply_model(rebuild=False)
-        self._apply_offset()
-        self._fit_layout_in_stock()
-        if old_model and self._segments and self._segments[1]:
-            self._remap_model_shapes(old_model, seg[0])
-        self.refresh_all(fit=True)
+        with busy(self, "Vrider …"):
+            if self.model is not None:
+                self._apply_model(rebuild=False)
+            self._apply_offset()
+            self._fit_layout_in_stock()
+            if old_model and self._segments and self._segments[1]:
+                self._remap_model_shapes(old_model, seg[0])
+            self.refresh_all(fit=True)
         self.statusBar().showMessage(
             f"Vred allt {abs(angle):g}° {'moturs' if angle > 0 else 'medurs'}. "
             "Tryck Generera (Ctrl+R).", 6000)
@@ -1532,14 +1880,17 @@ class MainWindow(StlClickMixin, QMainWindow):
             if not p.exists():
                 p = Path(fn).parent / p.name
             try:
-                self.model = load_stl(p, unit=self.project.model_placement.unit)
+                with busy(self, f"Läser in {p.name} …"):
+                    self.model = load_stl(p, unit=self.project.model_placement.unit)
             except Exception as e:
                 QMessageBox.warning(self, "Kunde inte läsa 3D-modellen", str(e))
-        self._apply_model(rebuild=False)
+        with busy(self, "Förbereder 3D-modellen …"):
+            self._apply_model(rebuild=False)
         if self.project.pcb:
             from ..pcb import drawing_for_project
             try:
-                self.raw_drawing = drawing_for_project(self.project, Path(fn).parent)
+                with busy(self, "Läser in kretskortet …"):
+                    self.raw_drawing = drawing_for_project(self.project, Path(fn).parent)
             except Exception as e:
                 QMessageBox.warning(self, "Kunde inte läsa kretskortet", str(e))
         elif self.project.drawing_path:
@@ -1548,16 +1899,19 @@ class MainWindow(StlClickMixin, QMainWindow):
                 p = Path(fn).parent / p.name   # leta bredvid projektfilen
             if p.exists():
                 try:
-                    self.raw_drawing = load_drawing(p)
+                    with busy(self, f"Läser in {p.name} …"):
+                        self.raw_drawing = load_drawing(p)
                 except Exception as e:
                     QMessageBox.warning(self, "Kunde inte läsa ritningen", str(e))
             else:
                 QMessageBox.warning(self, "Ritningen saknas",
                                     f"Hittar inte {self.project.drawing_path}")
-        self._apply_offset()
-        self.panel.set_operations(self.project.operations)
-        self._update_title()
-        self.refresh_all(fit=True)
+        with busy(self, "Öppnar projektet …"):
+            self._apply_offset()
+            self.panel.set_operations(self.project.operations)
+            self._update_title()
+            self.refresh_all(fit=True)
+            self.reset_history()
         return True
 
     def save_project(self):
@@ -1643,6 +1997,66 @@ class MainWindow(StlClickMixin, QMainWindow):
             self._apply_model()
             self.refresh_all(fit=True)
 
+    # ------------------------------------------------------ kontroll före körning
+    def preflight_enabled(self) -> bool:
+        return str(self.settings.value("preflight", "true")).lower() != "false"
+
+    def run_preflight(self, action: str) -> bool:
+        """Kontroll före körning (2.5). True = fortsätt. Dialogen visas bara när
+        något behöver kontrolleras; annars står resultatet i statusraden."""
+        from ..preflight import INFO, preflight, worst
+        if not self.preflight_enabled():
+            return True
+        findings = preflight(self._shown_toolpaths_all(), self.project)
+        self.last_preflight = findings
+        w = worst(findings)
+        if w in (None, INFO):
+            self.statusBar().showMessage("Kontroll före körning: inga problem hittades.", 6000)
+            return True
+        return self._preflight_prompt(action)
+
+    def _preflight_prompt(self, action: str | None) -> bool:
+        from .preflightdialog import PreflightDialog
+        dlg = PreflightDialog(self._shown_toolpaths_all(), self.project, self, action=action,
+                              settings=self.settings)
+        self.preflight_dialog = dlg
+        try:
+            return bool(dlg.exec())
+        finally:
+            self.preflight_dialog = None
+            self._update_status()
+
+    def show_preflight(self) -> bool:
+        """Menyn: kör kontrollen och visa alltid resultatet."""
+        if not self.ensure_generated():
+            return False
+        return self._preflight_prompt(None)
+
+    def surface_spoilboard(self):
+        """Planfräsa offerskivan (2.5): en egen fil, oberoende av projektet."""
+        from .surfacedialog import SurfaceDialog
+        crashlog.note("Planfräsa offerskivan")
+        dlg = SurfaceDialog(self.project.machine, self.library.tools, self)
+        self.surface_dialog = dlg
+        dlg.exec()
+        self.surface_dialog = None
+
+    def show_material_guide(self):
+        """Materialguiden: skärdata för alla fräsar i ett material (2.5)."""
+        from .materialguide import MaterialGuideDialog
+        dlg = MaterialGuideDialog(self.project, self.library.tools, self)
+        self.material_guide = dlg
+        if dlg.exec() and dlg.chosen:
+            if dlg.chosen != self.project.material:
+                self.project.material = dlg.chosen
+                self._apply_model()
+            self.apply_material_to_all()
+            self.refresh_all()
+            self.statusBar().showMessage(
+                f"Skärdata för {get_material(self.project.material).name.lower()} "
+                "används i alla bearbetningar.", 8000)
+        self.material_guide = None
+
     def apply_material_to_all(self):
         for op in self.project.operations:
             tool = self.library.get(op.tool_id)
@@ -1667,6 +2081,9 @@ class MainWindow(StlClickMixin, QMainWindow):
     def show_machine(self):
         from .machine import MachineWindow
         if not self.ensure_generated():
+            return
+        if any(tp.moves for tp in self._shown_toolpaths_all()) and \
+                not self.run_preflight("Öppna Skicka"):
             return
         if getattr(self, "machine_win", None) is None:
             self.machine_win = MachineWindow(self)
@@ -1713,7 +2130,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         # Modellens mått efter Tippa/Vrid (men före skalan, som dialogen räknar in)
         rotated = oriented(self.model, pl)
         was_two = self.project.two_sided
-        if RotaryDialog(self.project, model_size(rotated), self).exec():
+        if RotaryDialog(self.project, model_size(rotated), self, model=self.model).exec():
             if was_two and not self.project.two_sided:
                 self.statusBar().showMessage("Tvåsidig stängdes av (Runt om är påslaget).", 8000)
             self._apply_model()
@@ -1750,8 +2167,9 @@ class MainWindow(StlClickMixin, QMainWindow):
         if dlg.exec():
             if dlg.chosen_unit() != self.project.model_placement.unit:
                 self.set_model_unit(dlg.chosen_unit())
-            self._apply_model()
-            self.refresh_all(fit=True)
+            with busy(self, "Placerar 3D-modellen …"):
+                self._apply_model()
+                self.refresh_all(fit=True)
 
     def show_guide(self):
         from .wizard import GuideDialog
@@ -1883,12 +2301,15 @@ class MainWindow(StlClickMixin, QMainWindow):
                 QMessageBox.information(self, "Ingen V-fräs",
                                         "Lägg till en V-fräs i verktygsbiblioteket först.")
                 return None
+        auto_tool = tool is None
         if tool is None:
             last = self.library.get(self.settings.value("last_tool", ""))
             # Profil, ficka och borrning ska inte få en V-fräs av bara farten
             tool = last if last and last.type != VBIT else next(
                 (t for t in self.library.tools if t.type != VBIT), self.library.tools[0])
         op = Operation(kind, tool.id, shape_ids=ids, depth=min(1.0, self.project.stock.thickness))
+        if kind == PROFILE:
+            op.lead_in = True        # rena kanter: mjuk in- och utkörning från början
         apply_tool_defaults(op, tool, self.project.material, self.project.machine)
         depths = {shapes[i].depth for i in ids}
         if kind == POCKET and None not in depths:
@@ -1904,6 +2325,14 @@ class MainWindow(StlClickMixin, QMainWindow):
             op.side = OUTSIDE if any(shapes[i].closed for i in ids) else ON
             op.depth = self.project.stock.thickness
             op.tabs = 4 if op.side == OUTSIDE else 0
+            if auto_tool and op.side != ON and tool.type != VBIT:
+                # Utskärning genom hela materialet: en fräs vars skär räcker hela
+                # djupet, annars gnider skaftet mot delens kant
+                from ..tools import reaching_tool
+                alt = reaching_tool(self.library.tools, tool, op.depth)
+                if alt is not None and alt is not tool:
+                    tool = alt
+                    apply_tool_defaults(op, tool, self.project.material, self.project.machine)
         elif kind == DRILL:
             op.depth = self.project.stock.thickness
         elif kind == VCARVE:
@@ -1979,6 +2408,65 @@ class MainWindow(StlClickMixin, QMainWindow):
         self.panel.refresh_list()
         self.schedule_update()
 
+    def add_gap_pass(self, op):
+        """Lägg till en profil med en mindre fräs efter ``op``, som fräser
+        mellanrummen mellan delar som låg närmare varandra än fräsen i ``op``.
+
+        En fräs kan inte komma in i ett mellanrum som är smalare än sin
+        diameter, så det krävs en mindre fräs. Den nya profilen har
+        "Restmaterial efter" satt till den stora fräsen: den följer varje dels
+        kontur men bara där det finns material kvar."""
+        from dataclasses import replace
+        from ..toolpath import narrowest_gap, shape_polygon
+        big = self.library.get(op.tool_id)
+        if big is None or self.drawing is None:
+            return None
+        big_d = big.cutting_diameter()
+        smaller = sorted((t for t in self.library.tools
+                          if t.type != VBIT and t.cutting_diameter() < big_d - 1e-6),
+                         key=lambda t: t.cutting_diameter())
+        if not smaller:
+            QMessageBox.information(
+                self, "Ingen mindre fräs",
+                f"En fräs kan inte gå in i ett mellanrum som är smalare än sin diameter "
+                f"({big_d:g} mm). Mellanrummen kräver därför en mindre fräs.\n\n"
+                "Lägg till en mindre planfräs (t.ex. 0,5 eller 0,8 mm) under Verktyg och "
+                "tryck på knappen igen, eller flytta isär delarna.")
+            return None
+        shapes = self.drawing.shapes
+        polys = [shape_polygon(shapes[i]) for i in op.shape_ids
+                 if 0 <= i < len(shapes) and shapes[i].closed]
+        gap = narrowest_gap(polys, big_d)
+        # Störst möjliga fräs som ryms i det smalaste mellanrummet (snabbast och
+        # tåligast), annars den minsta som finns
+        fits = [t for t in smaller if gap is None or t.cutting_diameter() <= gap - 0.02]
+        tool = fits[-1] if fits else smaller[0]
+        if len(smaller) > 1:
+            from PySide6.QtWidgets import QInputDialog
+            names = [f"{t.name} (Ø{t.cutting_diameter():g} mm)" for t in smaller]
+            text = tr("Vilken fräs ska fräsa mellanrummen?")
+            if gap is not None:
+                text += "\n" + tr(f"Det smalaste mellanrummet är {gap:.2f} mm.")
+            name, ok = QInputDialog.getItem(self, tr("Fräs mellanrummen"), text, names,
+                                            smaller.index(tool), False)
+            if not ok:
+                return None
+            tool = smaller[names.index(name)]
+        new = replace(op, id=Operation(PROFILE, tool.id).id, name="Mellanrum",
+                      shape_ids=list(op.shape_ids), tab_positions=[], lead_in=False,
+                      corner_relief="off", rest_diameter=big_d, enabled=True)
+        apply_tool_defaults(new, tool, self.project.material, self.project.machine)
+        ops = self.project.operations
+        k = ops.index(op) + 1 if op in ops else len(ops)
+        ops.insert(k, new)
+        self.panel.refresh_list(k)
+        self.panel.changed.emit()
+        if gap is not None and tool.cutting_diameter() > gap - 0.02:
+            self.statusBar().showMessage(tr(
+                f"Det smalaste mellanrummet ({gap:.2f} mm) är smalare än fräsen "
+                f"({tool.cutting_diameter():g} mm): där blir lite material kvar."), 8000)
+        return new
+
     def _op_selected(self, op):
         self.view2d.highlight_op_shapes(op.shape_ids if op else [])
         self._update_tab_handles()
@@ -1991,7 +2479,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         op = self.panel.current()
         stale = set(getattr(self.panel, "stale", set()))
         pts = None
-        if op is not None and op.kind == PROFILE and op.enabled and op.tabs > 0 \
+        from ..toolpath import has_tabs
+        if op is not None and op.kind == PROFILE and op.enabled and has_tabs(op) \
                 and getattr(op, "face", 1) == 1 and op.id not in stale:
             tp = next((t for t in self.toolpaths if t.operation.id == op.id), None)
             if tp is not None:
@@ -2022,7 +2511,86 @@ class MainWindow(StlClickMixin, QMainWindow):
     def _signatures(self) -> dict:
         return jobs.signatures(self.project, self.library, self._geom_version)
 
+    # ------------------------------------------------------------- ångra
+    def _history_token(self):
+        """Den inlästa filen: byts den börjar historiken om."""
+        return (id(self.project), id(self.raw_drawing), id(self.model))
+
+    def _checkpoint(self):
+        """Spara läget i historiken (anropas en kort stund efter en ändring)."""
+        if getattr(self, "_restoring", False) or not hasattr(self, "history"):
+            return
+        self._undo_timer.stop()
+        try:
+            self.history.record(self.project.to_json(), self._history_token())
+        except Exception:
+            return
+        self._update_undo_actions()
+
+    def reset_history(self):
+        """Inget att ångra (nytt projekt, öppnat projekt eller ny fil)."""
+        if hasattr(self, "history"):
+            self._undo_timer.stop()
+            self.history.reset(self.project.to_json(), self._history_token())
+            self._update_undo_actions()
+
+    def _update_undo_actions(self):
+        if hasattr(self, "act_undo"):
+            self.act_undo.setEnabled(self.history.can_undo())
+            self.act_redo.setEnabled(self.history.can_redo())
+
+    def undo(self) -> bool:
+        """Ångra senaste ändringen (Ctrl+Z)."""
+        if self.generating:
+            self.statusBar().showMessage("Vänta tills banorna är beräknade, eller tryck Avbryt.", 5000)
+            return False
+        self._checkpoint()           # en ändring som inte hunnit sparas ska gå att ångra
+        state = self.history.undo()
+        if state is None:
+            self.statusBar().showMessage("Det finns inget att ångra.", 4000)
+            return False
+        self._restore_state(state)
+        self.statusBar().showMessage("Ångrade (Ctrl+Y gör om).", 4000)
+        return True
+
+    def redo(self) -> bool:
+        """Gör om det som ångrades (Ctrl+Y eller Ctrl+Shift+Z)."""
+        if self.generating:
+            return False
+        self._checkpoint()
+        state = self.history.redo()
+        if state is None:
+            self.statusBar().showMessage("Det finns inget att göra om.", 4000)
+            return False
+        self._restore_state(state)
+        self.statusBar().showMessage("Gjorde om.", 4000)
+        return True
+
+    def _restore_state(self, state: str):
+        """Lägg tillbaka ett sparat läge. Den inlästa filen (ritning, modell)
+        är densamma, så bara projektets egna värden byts."""
+        self._restoring = True
+        try:
+            p = Project.from_json(state)
+            self.project.__dict__.update(p.__dict__)
+            self._segments = None        # formernas nummer hör till det sparade läget
+            self.view2d.select_ids([])
+            self._apply_model(rebuild=True)
+            self.panel.set_operations(self.project.operations)
+            self.refresh_all(fit=False)
+        finally:
+            self._restoring = False
+        self._undo_timer.stop()
+        self.history.replace_current(self.project.to_json())
+        self.history.token = self._history_token()
+        self._update_undo_actions()
+
     def _mark_dirty(self):
+        if not getattr(self, "_restoring", False) and hasattr(self, "_undo_timer"):
+            if self.history.token != self._history_token():
+                self._checkpoint()       # ny fil: historiken börjar om från det här läget
+            else:
+                self._undo_timer.start()
         cur = self._signatures()
         gen = self._gen_sigs
         stale = set()
@@ -2045,11 +2613,23 @@ class MainWindow(StlClickMixin, QMainWindow):
         if old is not None and old != stale:
             self._update_views(changed=False)     # tona ner/visa banorna direkt
 
+    def _spin_gen_button(self):
+        from .busy import spinner_icon, STEP_DEG
+        self._gen_spin_angle = (self._gen_spin_angle + STEP_DEG) % 360
+        self.act_gen.setIcon(spinner_icon(self._gen_spin_angle, 20))
+
     def _update_gen_button(self):
         btn = None
         for tb in self.findChildren(QToolBar):
             btn = tb.widgetForAction(self.act_gen) or btn
         running = self._job is not None
+        # Snurran på knappen medan banorna räknas, vanlig ikon annars
+        if running and not self._gen_spin_timer.isActive():
+            self._gen_spin_timer.start()
+            self._spin_gen_button()
+        elif not running and self._gen_spin_timer.isActive():
+            self._gen_spin_timer.stop()
+            self.act_gen.setIcon(icon("generate"))
         self.act_gen.setEnabled(not running)
         if running:
             self.act_gen.setText("Räknar …")
@@ -2091,6 +2671,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             self.gen_bar.show()
             self.gen_cancel.show()
             self.gen_cancel.setEnabled(True)
+            self.busy_state.set_background("Räknar fräsbanor …")
             self._update_gen_button()
             self._job.start()
         if not wait:
@@ -2118,6 +2699,7 @@ class MainWindow(StlClickMixin, QMainWindow):
     def _gen_progress(self, frac: float, text: str):
         self.gen_bar.setValue(int(frac * 1000))
         self.gen_bar.setFormat(f"{text}  %p%")
+        self.busy_state.set_background("Räknar fräsbanor …", f"{tr(text)} – {int(frac * 100)} %")
 
     def _gen_done(self, res):
         if getattr(self, "_job_discard", False):
@@ -2141,6 +2723,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._job_discard = False
         if job is not None:
             job.deleteLater()
+        self.busy_state.set_background(None)
         self.gen_bar.hide()
         self.gen_cancel.hide()
         self._mark_dirty()
@@ -2175,6 +2758,7 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def refresh_all(self, fit=False):
         self._sync_mode_actions()
+        self.view2d.set_clamps(self.project.clamps, self.project.clamp_margin)
         self.view2d.set_content(self.drawing, self._view_stock(), fit=fit)
         if self.placed_model is not None:
             s = self._view_stock()
@@ -2247,45 +2831,53 @@ class MainWindow(StlClickMixin, QMainWindow):
         if changed:
             self.simview.invalidate()   # banorna har ändrats
         if self.tabs.currentWidget() is self.simview and self.simview.dirty:
-            pl = self.project.model_placement
-            if getattr(pl, "rotary", False) and self.model is not None:
-                # Runt om: hela stången i 3D med alla vyernas banor, så att man
-                # ser den fräsas runt om (stången vrids mellan vyerna)
-                from ..model3d import rotary_sides
-                sim_tps = self._shown_toolpaths_all()
-                if moved:
-                    sim_tps = [tp for tp in sim_tps if not getattr(tp, "dowel", False)
-                               and tp.operation.id not in stale]
-                self.simview.set_data(self.project.stock, sim_tps,
-                                      self.project.machine.rapid_rate,
-                                      accel=self.project.machine.accel,
-                                      limits=self.project.machine.limits(),
-                                      sides=rotary_sides(pl))
-            elif self.project.two_sided:
-                # Tvåsidig: materialet i 3D. Sida 1 fräses, materialet vänds och
-                # sida 2 fräses; det som tas bort på en sida syns från den andra.
-                self.simview.set_data(self.project.stock, shown,
-                                      self.project.machine.rapid_rate,
-                                      accel=self.project.machine.accel,
-                                      limits=self.project.machine.limits(),
-                                      flip=self.project.flip_axis)
-            else:
-                # Simuleringen visar ovansidan (sida 1)
-                self.simview.set_data(self._view_stock(),
-                                      [tp for tp in shown
-                                       if getattr(tp.operation, "face", 1) == 1],
-                                      self.project.machine.rapid_rate,
-                                      accel=self.project.machine.accel,
-                                      limits=self.project.machine.limits(),
-                                      model=self.placed_model)
+            with busy(self, "Förbereder simuleringen …"):
+                self._update_sim(shown, moved, stale)
         if self.tabs.currentWidget() is self.view3d:
-            self._update_scale_status()
-            self.view3d.set_content(self.drawing, self._view_stock(),
-                                    [display_toolpath(tp, self.project, flip_z=True)
-                                     for tp in shown],
-                                    reset_camera=getattr(self, "_fit_pending", False),
-                                    model=self.placed_model)
+            with busy(self, "Ritar 3D-vyn …"):
+                self._update_scale_status()
+                self.view3d.set_content(self.drawing, self._view_stock(),
+                                        [display_toolpath(tp, self.project, flip_z=True)
+                                         for tp in shown],
+                                        reset_camera=getattr(self, "_fit_pending", False),
+                                        model=self.placed_model)
             self._fit_pending = False
+
+    def _update_sim(self, shown, moved, stale):
+        """Bygg simuleringen (fliken Simulering) med banorna som visas."""
+        pl = self.project.model_placement
+        if getattr(pl, "rotary", False) and self.model is not None:
+            # Runt om: hela stången i 3D med alla vyernas banor, så att man
+            # ser den fräsas runt om (stången vrids mellan vyerna)
+            from ..model3d import rotary_sides
+            sim_tps = self._shown_toolpaths_all()
+            if moved:
+                sim_tps = [tp for tp in sim_tps if not getattr(tp, "dowel", False)
+                           and tp.operation.id not in stale]
+            self.simview.set_data(self.project.stock, sim_tps,
+                                  self.project.machine.rapid_rate,
+                                  accel=self.project.machine.accel,
+                                  limits=self.project.machine.limits(),
+                                  sides=rotary_sides(pl))
+        elif self.project.two_sided:
+            # Tvåsidig: materialet i 3D. Sida 1 fräses, materialet vänds och
+            # sida 2 fräses; det som tas bort på en sida syns från den andra.
+            self.simview.set_data(self.project.stock, shown,
+                                  self.project.machine.rapid_rate,
+                                  accel=self.project.machine.accel,
+                                  limits=self.project.machine.limits(),
+                                  flip=self.project.flip_axis)
+        else:
+            # Simuleringen visar ovansidan (sida 1)
+            from ..clamps import clamp_list
+            self.simview.clamps = clamp_list(self.project)
+            self.simview.set_data(self._view_stock(),
+                                  [tp for tp in shown
+                                   if getattr(tp.operation, "face", 1) == 1],
+                                  self.project.machine.rapid_rate,
+                                  accel=self.project.machine.accel,
+                                  limits=self.project.machine.limits(),
+                                  model=self.placed_model)
 
     def _tab_changed(self, _=None):
         crashlog.note(f"Flik {self.tabs.tabText(self.tabs.currentIndex())}")
@@ -2333,6 +2925,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         if not any(tp.moves for tp in self._shown_toolpaths_all()):
             QMessageBox.information(self, "Inget att exportera", "Lägg till en bearbetning först.")
             return
+        if not self.run_preflight("Spara G-kod"):
+            return None
         start = self.settings.value("last_dir", str(Path.home()))
         if self.project_path:
             start = str(self.project_path.with_suffix(".nc"))
@@ -2344,7 +2938,8 @@ class MainWindow(StlClickMixin, QMainWindow):
             return
         if Path(fn).suffix == "":
             fn += ".nc"
-        files = export(self._shown_toolpaths_all(), self.project, fn)
+        with busy(self, "Sparar G-koden …"):
+            files = export(self._shown_toolpaths_all(), self.project, fn)
         QMessageBox.information(self, "G-kod sparad", run_checklist(self, files))
         return files
 

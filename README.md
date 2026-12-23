@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.2
+# POcam 2.6.6
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -108,17 +108,346 @@ Programmet frågar vad bilden ska bli:
 
 ### Enkelt och avancerat läge
 
-Som standard visas bara det viktigaste: verktyg, former, djup och hållflikar. Bocka i
+Som standard visas bara det viktigaste: verktyg, former, djup, hållflikar, in-/utkörning och hörnfrigång. Bocka i
 **Visa avancerade inställningar** för matning, varvtal, riktning, sidsteg med mera.
 
-**Nollpunkt:** väljs under *Material och maskin*. X/Y kan ligga i något av materialets fyra hörn
-eller i mitten, och Z på ovansidan eller undersidan (offerskivan). Standard är nedre vänstra
+**Nollpunkt:** väljs under *Material och maskin*. Klicka på en av nio punkter på materialet:
+de fyra hörnen, mitt på någon av de fyra kanterna eller mitten. Med *Förskjut nollpunkten* kan
+den flyttas några mm från punkten (t.ex. när hörnet är skadat eller sitter under ett spännjärn). Z på ovansidan eller undersidan (offerskivan). Standard är nedre vänstra
 hörnet och ovansidan. Nollpunkten visas som en vit prick i 2D-vyn. Kör maskinen dit och
 nollställ X, Y och Z innan du startar G-koden.
 
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.6.6 (Runt om):
+- **En profil runt figuren skär inte längre av hållpinnarna.** Profilen följer modellens
+  kontur uppifrån och gick därför rakt igenom pinnarna. Figuren lossnade och försvann i
+  simuleringen (och skulle ha lossnat i maskinen). Nu lyfts profilen över pinnarna, som över en
+  hållflik, och en rad i bearbetningen säger det. Oftast behövs ingen profil vid Runt om:
+  3D grov och 3D fin fräser redan fram figuren från alla sidor.
+
+Nytt i 2.6.5 (Runt om):
+- **Pinnen når alltid figuren.** Med *Från modellens högsta och lägsta punkt* sattes pinnen
+  mitt i allt som stack ut i änden. Hade änden två spetsar, t.ex. ett öra uppe och en tass
+  nere, hamnade pinnen mitt emellan, i luften, och nådde aldrig figuren. Nu går pinnen till
+  den spets som sticker ut längst och sätts mitt i just den.
+
+Nytt i 2.6.4 (Runt om):
+- **Pinnarna kan sitta i modellens högsta och lägsta punkt.** Under **Runt om** finns valet
+  *Pinnarna sitter*: *Längs stångens mittlinje* (som förut, standard) eller *Från modellens
+  högsta och lägsta punkt*. Då går en pinne i varje ände, från där modellen sticker ut längst
+  (t.ex. öronen på en figur) rakt ut till stångens ände. Pinnarna fäster i spetsarna, så det
+  blir mindre att putsa på själva figuren.
+
+Nytt i 2.6.3 (Runt om):
+- **Hållpinnen syns igen och ändarna blir rena.** Banorna fräste förr bara en fräsradie runt
+  modellen. Var modellens ände tjock växte den ihop med stångens ände, pinnen syntes inte och
+  tunna bitar hängde kvar. Nu fräses hela stångens tvärsnitt bort från modellens ändar och
+  1 mm till, så att bara delen, den 4 mm stora hållpinnen och stångens ändar blir kvar.
+
+Nytt i 2.6.2 (Runt om):
+- **Lösa bitar faller bort i simuleringen.** Material som fräsen skurit loss från stången, så
+  att det inte längre sitter ihop med någon av ändarna där stången är fastspänd, hängde förr
+  kvar i luften. Nu tas det bort när stången vrids till nästa vy och när simuleringen står
+  still. Bitar som fortfarande sitter fast i ändarna är riktigt material och står kvar.
+
+Nytt i 2.6.1 (Runt om med en hög figur):
+- **Vrid modellen runt X, Y och Z under Runt om.** Hållarna sitter alltid i stångens ändar (X).
+  En figur som står upp fick därför hållarna på sina sidor, och stångens sidor stod kvar som
+  plattor i simuleringen. Nu finns **Vrid modellen** med X, Y och Z i grader (pilarna tar 90°
+  åt gången, men du kan skriva vilken vinkel som helst) och knappen **Längsta sidan längs
+  stången**, som lägger ner en hög figur så att hållarna sitter i dess topp och botten.
+- **Det görs automatiskt** när du slår på Runt om, och stångens mått anpassas efter hur
+  modellen kommer att ligga. Ligger modellen ändå på tvären visas en varning, både i
+  Runt om-rutan och efter Generera.
+
+Nytt i 2.6 (skär ut delar som ligger tätt, t.ex. bokstäver):
+- **Fräs mellanrummen med en mindre fräs.** Ligger delar i en profil (utsida) närmare varandra
+  än fräsens diameter fräses de ut tillsammans, annars skulle fräsen skära i grannen. En fräs kan
+  aldrig gå in i ett mellanrum som är smalare än sin diameter, så mellanrummet blev kvar. Nu finns
+  knappen **Fräs mellanrummen med en mindre fräs…** under varningen. Den lägger till profilen
+  *Mellanrum* direkt efter, med en mindre planfräs ur verktygsbiblioteket (POcam föreslår den
+  största som ryms i det smalaste mellanrummet) och *Restmaterial efter* den stora fräsen. Den
+  följer varje dels kontur, men bara där material står kvar mellan delarna (och i hål som den
+  stora fräsen inte kom in i), så den går fort. Varje bit börjar ute i spåret som den stora fräsen
+  redan rensat, och mellan mellanrummen går fräsen genom spåret i stället för att lyfta. Med hållflikar får varje mellanrum en flik, så att
+  delarna hänger kvar tills du bryter loss dem. Varningen försvinner när mellanrummen fräses.
+  G-koden får ett verktygsbyte mellan profilerna. Finns ingen mindre fräs säger POcam det.
+- **Restmaterial efter** finns nu även för profiler (avancerat läge).
+
+Nytt i 2.5.1 (välj om materialet följer STL-modellen):
+- **Anpassa storleken efter STL-modellen.** Under *Maskin och material* finns en kryssruta
+  under materialets storlek. På (standard): när du läser in en STL får materialet modellens
+  storlek plus 5 mm runt om, och modellens höjd som tjocklek. Av: materialet behåller
+  storleken du har ställt in, och görs bara större om modellen inte ryms i 1:1. Valet sparas
+  i programmet och gäller tills du ändrar det.
+
+Nytt i 2.5 (kontroll före körning, hållflikar, planfräsning och smart matning):
+- **Kontroll före körning.** Innan G-koden sparas eller skickas letar POcam efter det som kan
+  förstöra delen eller maskinen: banan når utanför arbetsområdet (3018: 300 × 180 mm, ställs in
+  under CNC-fräs), fräsen eller chucken går in i ett spännjärn, Z-axeln räcker inte, en profil
+  skärs igenom utan hållflikar, fräsen går djupt ner i offerskivan, matningen är högre än
+  maskinens maxfart, och varningarna från banberäkningen. Är allt bra står det bara i
+  statusraden; annars visas en lista med *Avbryt* och *Spara G-kod* (eller *Öppna Skicka*).
+  Anger du var nollpunkten ligger på maskinen (mm från främre vänstra ändläget) kontrolleras
+  varje rörelse åt alla håll. Kör kontrollen när som helst med *Maskin → Kontroll före körning*
+  (F6). Den kan stängas av i fönstret.
+- **Hållflikar syns i ritningen.** Varje flik visas som en orange, randig bro där materialet står
+  kvar, för alla profiler. Flikbredd och flikhöjd syns nu även i enkelt läge, och det nya
+  **Flikavstånd** ger minst en flik per så många mm längs konturen, så att stora delar får fler
+  flikar än små.
+- **Planfräsa offerskivan med ett klick.** *Maskin → Planfräsa offerskivan* gör en fristående
+  fil som fräser offerskivan plan i sicksack med ett varv runt kanten. Den är ifylld med så stor
+  yta som ryms, den största planfräsen och 0,3 mm djup, visar tiden och kan sparas eller skickas
+  direkt till maskinen.
+- **Fler material och smart matning.** Nya material: Hårt trä, Mjuk plast (HDPE) och Mässing.
+  När maskinen inte hinner mata så fort som spånan kräver sänks varvtalet för plast och metall
+  (ner till materialets *lägsta varvtal*), så att fräsen skär i stället för att gnida och smälta.
+  Akryl, HDPE och aluminium ger ett råd om enskärsfräs. Den nya **Materialguiden** (knappen
+  *Skärdata* bredvid materialet) visar varvtal, matning, nedmatning, skärdjup och spåna för alla
+  fräsar, med råd, och kan byta material i hela projektet.
+
+Nytt i 2.4.4 (materialet följer STL-modellen):
+- **Materialet får modellens storlek.** När du läser in en STL blir materialet nu lika stort
+  som modellen, med 5 mm runt om i X och Y och modellens höjd som tjocklek (avrundat uppåt
+  till 0,5 mm). Förut gjordes materialet bara större, aldrig mindre, så det kunde bli kvar i en
+  storlek från en tidigare fil eller från standardmaterialet. Samma sak när du byter enhet på
+  modellen (t.ex. tum till mm). Vill du ha ett annat mått ändrar du materialet efteråt som
+  vanligt; modellen ligger kvar i 1:1 mitt på materialet.
+
+Nytt i 2.4.3 (kvalitet: profiler, borrning och simulering):
+- **Skaftet i djupa profiler.** Går en profil djupare än fräsens skärlängd, och skaftet är
+  tjockare än skäret (t.ex. 2 mm-fräsen med 8 mm skär och 3,175 mm skaft i 10 mm material),
+  fräses spåret nu bredare upptill på spillsidan. Skaftet gnider då inte längre mot
+  spillmaterialet. Mot delens egen kant går det inte att undvika med en sådan fräs, så
+  varningen säger hur mycket det gäller och vilken fräs i biblioteket som når hela djupet.
+- **Rätt fräs för utskärningen.** Guiden och en ny Profil (Utsida/Insida genom materialet)
+  väljer en fräs vars skär räcker hela djupet, om den du valt inte gör det. Med 2 mm-fräsen i
+  10 mm material skärs delen alltså ut med 3,175 mm-fräsen (12 mm skär), medan 2 mm-fräsen
+  gör 3D-fräsningen. Du kan fortfarande byta fräs i bearbetningen.
+- **Hål i en del med Utsida.** Markerar du en del och dess hål och väljer Utsida fräses hålen
+  nu på sin insida. Förut fräste profilen utanför hålets kant, rakt in i delen.
+- **Delar som ligger för nära varandra.** Är mellanrummet mindre än fräsen fräses delarna ut
+  tillsammans, och du får en varning. Förut skar fräsen in i grannen.
+- **Hållflikar:** börjar ett varv på en flik går fräsen inte längre snabbt ner i fliken.
+- **Borrning:** varning när ett hål är mindre än fräsen (hålet blir lika stort som fräsen).
+- **Simuleringen** av ramper nedåt med planfräs är exakt: ingen kil blir kvar bakom fräsen,
+  och lyftet efteråt visas inte som en krock.
+- Granskat med ca 1 800 slumpade profiler, fickor och borrningar som körts genom
+  simuleringen och G-kodkontrollen, och 13 nya tester.
+
+Nytt i 2.4.2 (laddningsindikator):
+- **Snurran visar när POcam arbetar.** En snurrande ring längst ned till höger i
+  statusraden, med text om vad som pågår: *Läser in kupol.stl …*, *Förbereder 3D-modellen …*,
+  *Öppnar projektet …*, *Förbereder simuleringen …*, *Sparar G-koden …* och så vidare.
+  Muspekaren blir ett timglas medan det pågår.
+- **Generera-knappen snurrar** medan banorna räknas (knappen heter då *Räknar*), och
+  förloppsmätaren bredvid snurran visar hur långt det kommit.
+- **Guiden har en egen snurra** nere vid knapparna. När du trycker *Skapa fräsbanor ✓* visar
+  den vad som räknas och hur långt det kommit (t.ex. *3D grovfräsning (1 av 3) – 9 %*), och
+  knappen **Avbryt beräkningen** stoppar den (du stannar då kvar på sidan). Esc gör samma sak.
+- Även klick i 3D-modellen (ficka, hål eller yta) visar snurran medan ytan analyseras.
+
+Nytt i 2.4.1 (rättat i 3D-fräsningen):
+- **Inget spår mellan delarna.** När en 3D-modell har flera delar (t.ex. en platta och en
+  cylinder bredvid) kunde finfräsningens höjdkurvor åka från den ena delen till den andra
+  nere på djupet, och skar då ett spår genom materialet som står kvar mellan dem. Nu räknas
+  materialet utanför området runt modellen som orört, och fräsen lyfter över det.
+- **Skaftet gnider inte mot väggarna.** Är banan djupare än fräsens skärlängd och skaftet
+  tjockare än skäret (t.ex. 2 mm-fräs med 3,175 mm skaft och 8 mm skär i 10 mm material) går
+  3D-banorna inte längre så djupt intill höga väggar att skaftet tar i. Området runt modellen
+  görs lite bredare upptill så att skaftet får plats, och en varning säger hur mycket som
+  blir kvar längst ner och vilken skärlängd som behövs.
+- **Hål i modellen fräses ut.** Hålet mitt i en ring räknades som "utanför modellen", och en
+  pelare blev stående i mitten. Nu fräses hål som allt annat inom modellens kontur.
+
+Nytt i 2.4 (ångra, färdig G-kod, ändra under körning och finare 3D-finish):
+- **Ångra och gör om** (*Redigera › Ångra*, **Ctrl+Z**, och *Gör om*, **Ctrl+Y** eller
+  Ctrl+Shift+Z). Allt som sparas i projektet går att ångra: bearbetningar och deras värden,
+  texter och ritade figurer, flyttningar och vridningar, material, nollpunkt, spännjärn,
+  flikar och 3D-modellens läge. Upp till 100 steg. Historiken börjar om när en ny fil eller
+  ett projekt öppnas.
+- **Öppna färdig G-kod** (*Arkiv › Öppna G-kod*, **Ctrl+Shift+O**, eller Öppna med en
+  `.nc`/`.gcode`/`.ngc`/`.tap`-fil) från POcam eller andra program (Fusion 360, Estlcam,
+  Carbide Create, Easel, FreeCAD …). Ett eget fönster visar storlek, djup, körtid och
+  verktyg, och simulerar fräsningen i 3D. Bågar (G2/G3 med I/J eller R, även spiraler), tum
+  (G20), relativa koordinater (G91) och borrcykler (G81, G82, G83, G73) förstås. Välj vilken
+  fräs i biblioteket som motsvarar T1, T2 … (gissas från filens kommentarer, t.ex.
+  `(T1 D=3.175)`), och om filens Z0 är materialets ovansida eller undersida.
+- **Skicka färdig G-kod till GRBL**: knappen *Skicka till maskinen* gör om filen så att GRBL
+  1.1 kan köra den. Borrcykler skrivs som vanliga G0/G1, koder som GRBL saknar (G43, G64,
+  G40 …) tas bort, och filen delas vid varje verktygsbyte (M6) i ett jobb per verktyg, med
+  säker höjd och spindelstart först i varje del. Mellan jobben byter du fräs och mäter Z
+  som vanligt. *Spara för GRBL* sparar de omgjorda filerna.
+- **Ändra matning, varvtal och snabbrörelser under körning** (Skicka › *Under körning*):
+  matning och varvtal −10, −1, +1, +10 % eller tillbaka till 100 %, snabbrörelser 25, 50
+  eller 100 %. Det skickas direkt till GRBL (overrides i GRBL 1.1) och gäller bara den
+  körningen. Aktuella procent visas, i orange när de inte är 100 %.
+- **Starta från rad** (Skicka): fortsätt ett avbrutet jobb efter stopp, larm, nödstopp,
+  bruten fräs eller en USB-kabel som lossnat. Programmet kommer ihåg ungefär var det var
+  (lite före, eftersom GRBL har ett 15-tal rader i kö) och föreslår den raden. Före raden
+  skrivs läget som gällde där (mm/tum, absolut/relativ, matning, spindel och varvtal), fräsen
+  åker upp till säker höjd, till rätt X och Y och går ner med matning.
+- **Penselbana** (3D finfräsning, Riktning *Penselbana*): fräsen följer inre hörn och dalar,
+  där den nuddar två ytor samtidigt och vanliga linjer lämnar en kam. Lägg den efter en
+  vanlig finfräsning, gärna med samma eller en mindre kulfräs.
+- **Jämn yta** (3D finfräsning, Riktning *Jämn yta*): som *Linjer + höjdkurvor*, men
+  sluttningar som lutar i Y-led (där linjerna längs X hamnar längre isär längs ytan) får
+  också linjer längs Y. Kammarna på sluttningarna blir ca en tredjedel lägre.
+- **Låtsas-CNC:n** förstår fler koder som GRBL har (G20, G28, G80, G92 m.fl.), bågar med R
+  och overrides (matning, varvtal, snabbrörelser).
+
+Nytt i 2.3.12 (kortare och snabbare banor):
+- **Fickor fräses en gren i taget.** När en ficka delar sig (runt öar, i en hantel- eller
+  hjärtform) gjordes förr varje ring i alla grenar innan nästa ring, och fräsen hoppade fram och
+  tillbaka. Nu görs en gren klar inifrån och ut innan nästa. Hjärtat: 7 % kortare tid och 70 %
+  mindre snabbrörelser. Gäller även *Rensa koppar* (12 % fortare) och 3D grovfräsning.
+- **Restmaterial: ett hörn i taget.** Förr åkte fräsen runt till alla hörn en gång per djup.
+  Nu görs varje hörn klart på alla djup, i kortaste ordning, och fräsen går tillbaka i sitt eget
+  spår i stället för att lyfta när det går fortare. Ca 60 % kortare tid.
+- **Profil och gravyr börjar där det är närmast.** Ordningen räknas på punkten där fräsen
+  verkligen går in (inte formens mitt), och öppna linjer fräses från den ände som är närmast.
+- **Isolering (kretskort) lyfter inte mellan varven** runt samma kopparbit: fräsen matas över
+  på djupet när vägen inte kommer närmare kopparen än spårets halva bredd. Ca 13 % fortare.
+- **Borrning: små och stora hål i en gemensam ordning** (förr alla små först och sedan tillbaka
+  för de stora).
+- **Nästa bearbetning börjar där förra slutade** (samma fräs och sida), i stället för att börja
+  med det som ligger närmast nollpunkten.
+- **Hållflikarna blir kvar även med 3D-fräsning.** När 3D grov/fin fräste runt en modell som
+  är lika djup som materialet gick fräsen ner till botten precis där profilens flikar skulle stå,
+  så delen satt inte fast (flikarna fanns i profilen men materialet var redan borta). Nu går
+  3D-banorna över flikarna, upp till flikens ovansida.
+- 3D grov: små områden bredvid varandra på samma nivå nås med matning i stället för lyft när
+  vägen är fri och det går fortare.
+- Det som fräses är detsamma som förut (kontrollerat med simuleringen); bara ordningen och
+  förflyttningarna har ändrats. Hållflikarna kan hamna på ett annat ställe längs konturen,
+  eftersom fräsen kan gå in på ett annat ställe.
+
+Nytt i 2.3.11 (snabbare 3D finfräsning vid kanter):
+- **Linjer + höjdkurvor går inte längre upp och ner för lodräta kanter.** Vid en helt lodrät
+  vägg (t.ex. modellens ytterkant) klättrade varje linje upp till krönet och ner igen, och
+  Z-axeln är långsam. Nu slutar linjerna vid väggens fot och höjdkurvorna tar väggen, som det var
+  tänkt. Samma resultat, kortare tid (ca 20 % på en enkel kloss).
+
+Nytt i 2.3.10 (rättning):
+- **Ingen krasch när du ritar en figur** (rektangel, cirkel, linje …) medan ett spännjärn är
+  markerat. Programmet stängdes då med `Windows fatal exception: code 0xc0000374`. Ritningen
+  byggdes om på ett sätt som raderade spännjärnets handtag två gånger. Nu tas objekten bort ett i
+  taget så att de bara raderas en gång.
+
+Nytt i 2.3.9 (rättning):
+- **Ingen varning i konsolen** (`RuntimeWarning: invalid value encountered in divide` från
+  pyqtgraph) när simuleringen visar verktyget. Verktygets 3D-form hade trianglar utan yta vid
+  spetsen (kulfräs och V-fräs utan spetsbredd), som gav ogiltiga normaler. De tas nu bort och
+  normalerna räknas säkert. Utseendet är detsamma.
+
+Nytt i 2.3.8 (slimmare och modernare utseende):
+- **Ett gemensamt, tätare tema** för ljust och mörkt läge: tunnare ramar, mindre ikoner (20 px i
+  verktygsfältet, 16 px i ritverktygen och flikarna), jämna marginaler och samma stil på knappar,
+  listor, menyer, rullningslister och statusraden i båda teman. Stilen gäller nu i hela programmet,
+  även i dialoger och filval.
+- **Lägg till-knapparna** i vänsterpanelen är låga, med ikonen bredvid texten, så att mer av
+  inställningarna syns utan att rulla.
+- **Ritverktygen** i ritningen anpassar sig till bredden: först döljs texten på vyknapparna, sedan
+  på alla (texten finns kvar som verktygstips), så att inget hamnar utanför kanten.
+- **Verktygsfältet** fyller hela bredden igen när fönstret är brett (Språk och Hjälp längst till höger).
+- **Guiden** har samma stil: lägre kort, mindre rubriker och tunnare ramar, och följer temat.
+
+Nytt i 2.3.7 (chuckens mått):
+- **Chuckens diameter och längd** ställs in per verktyg i verktygsbiblioteket (under *Mått*).
+  Standard är ER11: 16 mm diameter och 14 mm lång. Har du ER16 eller en annan chuck: ange dess mått.
+- Banorna håller **chucken** (med den inställda diametern) borta från spännjärnen när den kommer
+  ner i spännjärnens höjd, och simuleringen varnar när chucken tar i ett spännjärn eller i
+  materialet. Ovanför chucken räknas också med chuckens diameter (på den säkra sidan).
+- Simuleringen och bilden av verktyget visar chucken med de inställda måtten.
+
+Nytt i 2.3.6 (ta tag i spännjärnen):
+- **Ta tag och flytta direkt**: musen blir en hand över ett spännjärn, och ett drag flyttar
+  det, även medan du placerar spännjärn (tidigare lade klicket dit ett nytt ovanpå).
+- **Dra i kanter och hörn** för att ändra bredd och djup (0,1 mm steg, minst 1 mm). Pilarna
+  visar var du tar tag, och ett markerat spännjärn får vita handtag i hörnen och på kanterna.
+  Spännjärnet får då eget mått men behåller namnet.
+
+Nytt i 2.3.5 (klampbibliotek med flyttbara spännjärn):
+- **Klampbibliotek** (*Projekt › Klampbibliotek …*, eller i menyn under knappen **Spännjärn**):
+  klamptyper med namn, **bredd (X), djup (Y) och höjd** över materialet, som verktygs- och
+  materialbiblioteket. Fyra inbyggda typer (3018-klammer, långt spännjärn, låg klammer /
+  skruvhuvud, skruvstyckets käft) som kan ändras, och egna typer med *Ny* eller *Klona*.
+  Sparas i `~/.cnccam/clamps.json`.
+- **Välj en typ och klicka där den sitter.** Knappen **Spännjärn** i ritningen har en meny med
+  typerna. En skugga med typens mått följer musen, klick lägger dit ett spännjärn (flera klick
+  ger flera), **R** vrider 90°, **Esc** avslutar. *Rita eget* (dra från hörn till hörn) finns kvar.
+- **Dra spännjärnen dit du vill** med vänster musknapp (0,1 mm steg). Ett klickat spännjärn
+  blir markerat: **R** vrider det 90° runt mitten och **Delete** tar bort det.
+- **Spännjärnlistan** (dubbelklicka på ett spännjärn eller *Projekt › Spännjärn …*) har en
+  kolumn **Klamptyp**: byter du typ får spännjärnet typens mått med samma mitt. Ändrar du ett
+  mått för hand blir det *Eget mått*. Knapparna *Lägg till* (av vald typ), *Vrid 90°* och
+  *Duplicera* är nya.
+- Ändrar du en typ i biblioteket får spännjärnen av den typen i projektet de nya måtten (samma
+  mitt, samma vridning). Typ och namn sparas med spännjärnen i projektfilen, så projektet
+  fungerar även på en dator utan typen.
+- Esc avbryter nu ritandet av linje/rektangel/cirkel även när något är markerat.
+
+Nytt i 2.3.4 (verktygshuvudet undviker spännjärnen):
+- **Alla banor går runt spännjärnen**, inte bara fickorna: profiler, borrning, V-carve, fasning,
+  3D grov och 3D fin. Där en bana skulle gå in i ett spännjärn (eller närmare än avståndet i
+  sidled) lyfts fräsen över spännjärnet, går i sidled där uppe och ner igen på andra sidan.
+  Den biten fräses inte, och bearbetningen får en varning om det. Tidigare kom bara en
+  KROCK-varning och banan gick rakt igenom.
+- **Hela verktygshuvudet räknas**: går fräsen så djupt att spännhylsan (ER11-muttern, ca 16 mm)
+  eller skaftet kommer ner i spännjärnets höjd, håller banan avståndet från hylsan i stället för
+  från fräsen. Det beror på verktygets *utstick* och *skärlängd* i verktygsbiblioteket.
+- **Simuleringen visar krockar med spännjärn**: kommer fräsen, skaftet eller spännhylsan in i
+  ett spännjärn blir det röda prickar och en KROCK-rad under simuleringen.
+- På sida 2 vid tvåsidig fräsning flyttas inte banorna (spännjärnen sitter då någon annanstans),
+  där kommer bara varningen som förut.
+
+Nytt i 2.3.3 (nollpunkt var som helst):
+- Nollpunkten X/Y väljs genom att klicka på en bild av materialet: fyra hörn, **mitt på
+  vänster, höger, främre eller bakre kant**, eller mitten.
+- **Förskjut nollpunkten** X/Y i mm från den valda punkten. G-koden, 2D-/3D-vyn, touch plate
+  och *Sätt X och Y* följer med. Vid en kantmitt visar *Sätt X och Y* vilken kant som ska
+  nuddas och att den andra axeln sätts mitt emellan två kanter.
+- G-kodens huvud skriver nollpunkten på två rader, så att inget kapas.
+
+Nytt i 2.3.1 och 2.3.2 (modellen på materialets botten):
+
+- **Lägg på botten** i dialogen *3D-modell*: modellens undersida läggs på materialets undersida
+  (Avstånd från ovansidan = tjocklek − modellens höjd). **Lägg överst** ställer tillbaka till 0.
+  Dialogen visar hur mycket material som blir kvar under modellen och varnar om modellen
+  hamnar under botten. Fräsningen runt modellen går då ner till botten, så ha en offerskiva.
+- Samma val finns när du klickar på modellen i 3D-vyn: **Lägg modellen på materialets botten**
+  och **Lägg modellen överst i materialet** (2.3.2).
+
+Nytt i 2.3 (rena kanter, tajta hörn och spännjärn):
+- **Mjuk in- och utkörning (båge) på profiler.** Fräsen går ner en bit ut i spillmaterialet och
+  glider in mot konturen i en kvartsbåge som möter väggen tangentiellt, och ut i en båge när
+  varvet är klart. Då blir det inget märke på kanten där fräsen gick ner. Med *Rampa ner* på
+  går nedgången längs bågen. Nya profiler har det påslaget; det finns i enkelt läge som
+  *In-/utkörning*, och bågens radie ställs in i avancerat läge (*Automatiskt* = fräsens
+  diameter). Gäller utsida och insida. Får bågen inte plats (t.ex. i ett litet hål) görs den
+  mindre, eller så går fräsen ner som vanligt och du får en varning. Bågen läggs mitt på en
+  rak sida och aldrig på en hållflik.
+- **Hörnfrigång (dogbone/T-bone)** för fickor och profiler. En rund fräs lämnar alltid en radie
+  i innerhörnen; med hörnfrigång fräses en liten urgröpning så att en fyrkantig del (tapp,
+  hylla, lock) går ända in. *Dogbone* går diagonalt in i hörnet, *T-bone* rakt ut i änden
+  (längs den längre sidan) så att långsidorna förblir raka. Bara riktiga hörn (skarpare än
+  135°) får frigång, inte cirklar och bågar. På en profil på utsidan får delens inåtgående
+  hörn frigång. Fungerar med vanlig strategi (inte adaptiv eller restmaterial).
+- **Spännjärn som hinder.** Rita ut var spännjärnen sitter med knappen **Spännjärn** i
+  ritningen (dra från hörn till hörn), eller under *Projekt › Spännjärn …*. Dubbelklicka på
+  ett spännjärn för att ändra mått och höjd eller ta bort det. Sedan
+  - håller fickorna avståndet till dem i sidled (standard 3 mm från fräsens kant),
+  - lyfts förflyttningar som annars skulle gå genom eller nära ett spännjärn till
+    spännjärnets höjd + 3 mm, även mellan bearbetningarna, i början av G-koden och på väg hem,
+  - lyfts alla banor över spännjärnen där de annars skulle gå in i dem (från 2.3.4, se ovan),
+  - syns spännjärnen som orange klossar i simuleringen, och krockar med dem visas som röda
+    prickar.
+
+  Spännjärnen räknas i materialets koordinater (nedre vänstra hörnet = 0, 0) och sparas i
+  projektet. De gäller inte för Runt om.
 
 Nytt i 2.2 (inget gammalt ligger kvar i vyn):
 - **En ny fil ersätter den gamla helt.** Förut låg den gamla filen kvar när man öppnade en ny:
@@ -718,8 +1047,10 @@ Från 0.1:
 - Import av DXF (linjer, polylinjer, bågar, cirklar, splines, ellipser, block) och SVG
 - Lösa linjer kopplas ihop automatiskt till slutna former
 - Verktygsbibliotek (planfräs, kulfräs, V-fräs) som sparas mellan projekt
-- Profil: utsida, insida, på linjen, med- eller motfräsning, hållflikar, lämna material
-- Ficka med öar, offset-banor inifrån och ut
+- Profil: utsida, insida, på linjen, med- eller motfräsning, hållflikar, lämna material,
+  mjuk in- och utkörning (båge), hörnfrigång (dogbone/T-bone)
+- Ficka med öar, offset-banor inifrån och ut, hörnfrigång (dogbone/T-bone)
+- Spännjärn som hinder: banorna håller avstånd i XY och Z, varning vid krock
 - Borrning med stegborrning (GRBL saknar G83, så det skrivs som vanliga rörelser)
 - G-kod för GRBL 1.1 med varvtal omräknat till S-värde ($30)
 - 2D- och 3D-vy, beräknad körtid, varningar
@@ -763,6 +1094,8 @@ venv/bin/python -m pytest
 | `cnccam/gui/view3d.py`, `cnccam/gui/stlclick.py` | 3D-vyn (klick, vyer, vändning) och menyn med förslag |
 | `cnccam/materials.py` | Material och skärdata |
 | `cnccam/strategies.py` | V-carve, fasning, spiralborrning, ramp, restmaterial |
+| `cnccam/edges.py` | Mjuk in- och utkörning (båge) och hörnfrigång (dogbone/T-bone) |
+| `cnccam/clamps.py`, `cnccam/gui/clampdialog.py` | Spännjärn: klamptyper (klampbibliotek), avstånd, lyft över dem och krockvarning |
 | `cnccam/text.py` | Text till former (Qt-typsnitt) |
 | `cnccam/gui/wizard.py` | Guiden |
 

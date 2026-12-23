@@ -10,6 +10,7 @@ import math
 import numpy as np
 from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
 
 from .geometry import Shape
 from .tools import Tool, VBIT
@@ -277,10 +278,17 @@ def chamfer_depth(tool: Tool, width: float) -> float:
 
 # ---------------------------------------------------------------------- restmaterial
 
-def rest_pieces(region, big_r: float, small_r: float, rings: list[np.ndarray]) -> list[np.ndarray]:
-    """Delar av ringarna som ligger där ett större verktyg (radie big_r) inte kom åt."""
+def rest_pieces(region, big_r: float, small_r: float, rings: list[np.ndarray],
+                keep=None) -> list[np.ndarray]:
+    """Delar av ringarna som ligger där ett större verktyg (radie big_r) inte kom åt.
+    ``keep(yta) -> bool`` väljer vilka restytor som ska fräsas (None = alla)."""
     reach = region.buffer(-big_r).buffer(big_r)          # det stora verktyget har rensat här
     rest = region.difference(reach)
+    # Bort med hårfina flisor som bara kommer av att kurvorna är kantiga
+    # (förr kunde en hel ring i ett runt hål räknas som restmaterial)
+    rest = rest.buffer(-0.01).buffer(0.01)
+    if keep is not None and not rest.is_empty:
+        rest = unary_union([q for q in getattr(rest, "geoms", [rest]) if keep(q)])
     if rest.is_empty:
         return []
     zone = rest.buffer(small_r + 0.3)

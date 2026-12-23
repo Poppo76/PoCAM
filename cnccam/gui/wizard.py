@@ -24,65 +24,53 @@ from .theme import col
 
 EXAMPLES = Path(__file__).resolve().parent.parent.parent / "examples"
 
-# Fasta färger överallt, så att guiden ser likadan ut även när datorn har mörkt läge
-CSS = """
-QDialog { background: #fbfaf7; color: #1d2327; }
-QWidget { color: #1d2327; }
-QLabel { color: #1d2327; background: transparent; }
-QCheckBox { color: #1d2327; background: transparent; }
-QCheckBox:disabled { color: #9a9a9a; }
-QPushButton { color: #1d2327; }
-QPushButton#back { background: #eeeeea; border: 1px solid #c9c4b8; }
-QLabel#title { font-size: 22px; font-weight: bold; color: #263238; }
-QLabel#sub { font-size: 14px; color: #555; }
-QPushButton.big, QPushButton[big="true"] {
-    font-size: 15px; text-align: left; padding: 14px 18px; border: 2px solid #c9c4b8;
-    border-radius: 10px; background: white; }
-QPushButton[big="true"]:hover { border-color: #2e7d32; background: #f1f8f1; }
-QPushButton[big="true"]:checked { border: 3px solid #2e7d32; background: #e3f2e4; }
-QPushButton#next { font-size: 16px; font-weight: bold; padding: 10px 26px; background: #2e7d32;
-    color: white; border-radius: 8px; border: none; }
-QPushButton#next:disabled { background: #9fb9a0; }
-QPushButton#back { font-size: 14px; padding: 10px 18px; border-radius: 8px; }
-QPushButton[big="true"]:disabled { color: #a0a0a0; border-color: #e0ddd5; background: #f4f3ef; }
-QDoubleSpinBox { font-size: 15px; padding: 4px; min-width: 110px; }
+# Guiden får samma täta, platta stil som huvudfönstret (färger ur temat), men
+# med större, tydliga val. Fasta färger, så att den ser likadan ut även när
+# datorn har mörkt läge.
+_CSS = """
+QDialog { background: $bg; color: $text; }
+QWidget { color: $text; }
+QLabel { color: $text; background: transparent; }
+QCheckBox { color: $text; background: transparent; }
+QCheckBox:disabled { color: $disabled; }
+QLabel#title { font-size: 19px; font-weight: 600; color: $text; }
+QLabel#sub { font-size: 13px; color: $muted; }
+QPushButton { color: $text; background: $raised; border: 1px solid $border;
+    border-radius: $r_sm; padding: 4px 12px; }
+QPushButton:hover { border-color: $border_hi; background: $hover_bg; }
+QPushButton[big="true"] { font-size: 13px; text-align: left; padding: 8px 14px;
+    border: 1px solid $border; border-radius: $r; background: $panel; }
+QPushButton[big="true"]:hover { border-color: $accent; background: $tile_hover; }
+QPushButton[big="true"]:checked { border: 1px solid $accent; background: $accent_bg;
+    color: $sel_text; }
+QPushButton[big="true"]:disabled { color: $disabled; border-color: $disabled_border;
+    background: $disabled_bg; }
+QPushButton#next { font-size: 13px; font-weight: 600; padding: 6px 20px; background: $accent;
+    color: white; border-radius: $r_sm; border: 1px solid $accent; }
+QPushButton#next:hover { background: $accent_hi; }
+QPushButton#next:disabled { background: $disabled_bg; color: $disabled;
+    border-color: $disabled_border; }
+QPushButton#back { font-size: 13px; padding: 6px 14px; border-radius: $r_sm; }
+QDoubleSpinBox, QComboBox, QLineEdit { font-size: 13px; padding: 3px 6px; background: $input;
+    border: 1px solid $border; border-radius: $r_sm; color: $text; }
+QDoubleSpinBox { min-width: 100px; }
+QDoubleSpinBox:focus, QComboBox:focus, QLineEdit:focus { border-color: $accent; }
+QComboBox QAbstractItemView { background: $panel; color: $text;
+    selection-background-color: $accent_bg; selection-color: $sel_text; }
+QFrame#navline { background: $border; max-height: 1px; border: none; }
 QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 """
 
-# Mörkt tema: samma uppbyggnad, skarpare hörn och blå accent
-CSS_DARK = """
-QDialog { background: #1b1f24; color: #e3e7ec; }
-QWidget { color: #e3e7ec; }
-QLabel { color: #e3e7ec; background: transparent; }
-QCheckBox { color: #e3e7ec; background: transparent; }
-QCheckBox:disabled { color: #5d6672; }
-QPushButton { color: #e3e7ec; background: #2a3038; border: 1px solid #3a424d; border-radius: 4px;
-    padding: 5px 12px; }
-QPushButton:hover { border-color: #4b5563; }
-QLabel#title { font-size: 22px; font-weight: bold; color: #ffffff; }
-QLabel#sub { font-size: 14px; color: #98a2ae; }
-QPushButton.big, QPushButton[big="true"] {
-    font-size: 15px; text-align: left; padding: 14px 18px; border: 1px solid #343b45;
-    border-radius: 4px; background: #22272e; }
-QPushButton[big="true"]:hover { border-color: #3d8bfd; background: #262d36; }
-QPushButton[big="true"]:checked { border: 2px solid #3d8bfd; background: #1d3352; }
-QPushButton#next { font-size: 16px; font-weight: bold; padding: 10px 26px; background: #3d8bfd;
-    color: white; border-radius: 4px; border: none; }
-QPushButton#next:hover { background: #5b9dff; }
-QPushButton#next:disabled { background: #2a3a52; color: #7d8794; }
-QPushButton#back { font-size: 14px; padding: 10px 18px; border-radius: 4px; background: #2a3038;
-    border: 1px solid #3a424d; }
-QPushButton[big="true"]:disabled { color: #5d6672; border-color: #2a3038; background: #1e2228; }
-QDoubleSpinBox, QComboBox, QLineEdit { font-size: 15px; padding: 4px; background: #16191e;
-    border: 1px solid #343b45; border-radius: 4px; color: #e3e7ec; }
-QDoubleSpinBox { min-width: 110px; }
-QDoubleSpinBox:focus, QComboBox:focus, QLineEdit:focus { border-color: #3d8bfd; }
-QComboBox QAbstractItemView { background: #22272e; color: #e3e7ec;
-    selection-background-color: #1d3352; }
-QScrollArea { background: transparent; border: none; }
-QScrollArea > QWidget > QWidget { background: transparent; }
-"""
+
+def guide_css(name: str) -> str:
+    from string import Template
+    from .theme import COLORS, _EXTRA
+    return Template(_CSS).substitute({**COLORS[name], **_EXTRA[name]})
+
+
+CSS = guide_css("light")
+CSS_DARK = guide_css("dark")
 
 
 class ToggleCard(QPushButton):
@@ -98,7 +86,7 @@ class ToggleCard(QPushButton):
         self.setCheckable(True)
         self.setProperty("big", True)
         self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumHeight(42 if small or not sub else 72)
+        self.setMinimumHeight(34 if small or not sub else 54)
         self._label = (text, sub)
         self.toggled.connect(self._render)
         self._render()
@@ -117,7 +105,7 @@ def big_button(text: str, sub: str = "", checkable: bool = False) -> QPushButton
     b = QPushButton(f"{text}\n{sub}" if sub else text)
     b.setProperty("big", True)
     b.setCheckable(checkable)
-    b.setMinimumHeight(64)
+    b.setMinimumHeight(50)
     b.setCursor(Qt.PointingHandCursor)
     return b
 
@@ -125,7 +113,7 @@ def big_button(text: str, sub: str = "", checkable: bool = False) -> QPushButton
 def title(text: str, sub: str = "") -> QWidget:
     w = QWidget()
     lay = QVBoxLayout(w)
-    lay.setContentsMargins(0, 0, 0, 10)
+    lay.setContentsMargins(0, 0, 0, 6)
     t = QLabel(text)
     t.setObjectName("title")
     lay.addWidget(t)
@@ -166,28 +154,46 @@ class GuideDialog(QDialog):
             self.stack.addWidget(sa)
 
         self.step_label = QLabel()
-        self.step_label.setStyleSheet(f"color: {col('muted')}; font-size: 13px")
+        self.step_label.setStyleSheet(f"color: {col('muted')}; font-size: 12px")
         self.btn_back = QPushButton("← Tillbaka")
         self.btn_back.setObjectName("back")
         self.btn_next = QPushButton("Nästa →")
         self.btn_next.setObjectName("next")
         self.btn_back.clicked.connect(self.back)
         self.btn_next.clicked.connect(self.next)
+        # Snurran: syns när guiden läser in filen och räknar fram banorna
+        from .busy import BusyBadge
+        self.busy_badge = BusyBadge(18, detailed=True)
+        self.busy_badge.setObjectName("guidebusy")
+        self.btn_cancel = QPushButton("Avbryt beräkningen")
+        self.btn_cancel.setObjectName("back")
+        self.btn_cancel.clicked.connect(self._cancel_build)
+        self.btn_cancel.hide()
         nav = QHBoxLayout()
         nav.addWidget(self.step_label)
+        nav.addSpacing(12)
+        nav.addWidget(self.busy_badge)
         nav.addStretch()
+        nav.addWidget(self.btn_cancel)
         nav.addWidget(self.btn_back)
         nav.addWidget(self.btn_next)
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 20, 24, 16)
+        lay.setContentsMargins(20, 16, 20, 12)
+        lay.setSpacing(8)
         lay.addWidget(self.stack, 1)
         line = QFrame()
-        line.setFrameShape(QFrame.HLine)
+        line.setObjectName("navline")
+        line.setFrameShape(QFrame.NoFrame)
+        line.setFixedHeight(1)
         lay.addWidget(line)
         lay.addLayout(nav)
         self.history = [self.p_file]
         self._show(self.p_file)
+        st = getattr(win, "busy_state", None)
+        if st is not None:
+            st.add(self.busy_badge)
+            self.finished.connect(lambda *_: st.remove(self.busy_badge))
 
     # ------------------------------------------------------------- sidor
     def _page_file(self):
@@ -196,7 +202,7 @@ class GuideDialog(QDialog):
         from .icons import app_icon
         head = QHBoxLayout()
         logo = QLabel()
-        logo.setPixmap(app_icon().pixmap(64, 64))
+        logo.setPixmap(app_icon().pixmap(44, 44))
         head.addWidget(logo)
         head.addWidget(title("Vad vill du fräsa?", "Välj en fil från datorn eller prova ett exempel."), 1)
         lay.addLayout(head)
@@ -235,9 +241,9 @@ class GuideDialog(QDialog):
         self.t_edit = QLineEdit()
         self.t_edit.setPlaceholderText("T.ex. ditt namn")
         f = self.t_edit.font()
-        f.setPointSize(20)
+        f.setPointSize(16)
         self.t_edit.setFont(f)
-        self.t_edit.setMinimumHeight(48)
+        self.t_edit.setMinimumHeight(38)
         self.t_edit.setStyleSheet(f"color: {col('text')}; background: {col('input')};")
         lay.addWidget(self.t_edit)
         row = QHBoxLayout()
@@ -248,7 +254,7 @@ class GuideDialog(QDialog):
         self.t_bold.setChecked(True)
         for lab, wd in (("Typsnitt", self.t_font), ("Höjd", self.t_height)):
             l = QLabel(lab)
-            l.setStyleSheet("font-size: 15px")
+            l.setStyleSheet("font-size: 13px")
             row.addWidget(l)
             row.addWidget(wd)
         row.addWidget(self.t_bold)
@@ -305,9 +311,9 @@ class GuideDialog(QDialog):
         for n, (key, m) in enumerate(MATERIALS.items()):
             b = big_button(m.name, m.description, checkable=True)
             b.setStyleSheet(
-                f"QPushButton {{ border: 2px solid {col('border')}; border-left: 16px solid {m.color};"
-                f" border-radius: 4px; }}"
-                f"QPushButton:checked {{ border: 3px solid {col('accent')}; border-left: 16px solid {m.color};"
+                f"QPushButton {{ border: 1px solid {col('border')}; border-left: 6px solid {m.color}; }}"
+                f"QPushButton:hover {{ border-color: {col('accent')}; border-left: 6px solid {m.color}; }}"
+                f"QPushButton:checked {{ border: 1px solid {col('accent')}; border-left: 6px solid {m.color};"
                 f" background: {col('accent_bg')}; }}")
             b.setProperty("key", key)
             self.mat_group.addButton(b)
@@ -318,7 +324,7 @@ class GuideDialog(QDialog):
         row = QHBoxLayout()
         self.thick = dspin(self.win.project.stock.thickness, 0.2, 500, 0.5, 1)
         lab = QLabel("Hur tjockt är materialet?")
-        lab.setStyleSheet("font-size: 15px")
+        lab.setStyleSheet("font-size: 13px")
         row.addWidget(lab)
         row.addWidget(self.thick)
         row.addStretch()
@@ -374,10 +380,10 @@ class GuideDialog(QDialog):
                             "Först fräses det mesta bort snabbt, sedan fräses ytan slät."))
         row = QHBoxLayout()
         lab = QLabel("Bredd på modellen")
-        lab.setStyleSheet("font-size: 15px")
+        lab.setStyleSheet("font-size: 13px")
         self.m_width = dspin(50, 0.1, 5000, 5, 2)
         lab2 = QLabel("Djup (höjd på reliefen)")
-        lab2.setStyleSheet("font-size: 15px")
+        lab2.setStyleSheet("font-size: 13px")
         self.m_depth = dspin(5, 0.05, 1000, 0.5, 2)
         self._m_base = None             # (x, z, skala) när sidan visades
         self.m_width.valueChanged.connect(self._width_changed)
@@ -422,7 +428,7 @@ class GuideDialog(QDialog):
         self.tool_box = QVBoxLayout()
         lay.addLayout(self.tool_box)
         self.tool2_label = QLabel("Fräs för den släta ytan (finfräsning):")
-        self.tool2_label.setStyleSheet("font-size: 15px; margin-top: 10px")
+        self.tool2_label.setStyleSheet("font-size: 13px; margin-top: 10px")
         lay.addWidget(self.tool2_label)
         self.tool2_box = QVBoxLayout()
         lay.addLayout(self.tool2_box)
@@ -437,7 +443,7 @@ class GuideDialog(QDialog):
         lay.addWidget(title("Klart! 🎉", "Titta på simuleringen först, spara sedan G-koden."))
         self.done_info = QLabel()
         self.done_info.setWordWrap(True)
-        self.done_info.setStyleSheet("font-size: 15px")
+        self.done_info.setStyleSheet("font-size: 13px")
         lay.addWidget(self.done_info)
         b_sim = big_button("▶  Titta på simuleringen", "Se hur fräsen tar bort materialet")
         b_save = big_button("💾  Spara G-kod", "Filen som du öppnar i Candle eller UGS")
@@ -721,11 +727,58 @@ class GuideDialog(QDialog):
                 self.tool2_label.hide()
 
     def _build(self) -> bool:
-        w = self.win
-        w.project.operations.clear()
         tb = self.tool_group.checkedButton()
         if tb is None:
             return False
+        self._building = True
+        self._build_cancelled = False
+        self.btn_next.setEnabled(False)
+        self.btn_back.setEnabled(False)
+        try:
+            return self._build_inner(tb)
+        finally:
+            self._building = False
+            self.btn_next.setEnabled(True)
+            self.btn_back.setEnabled(True)
+            self.btn_cancel.hide()
+
+    def _cancel_build(self):
+        self._build_cancelled = True
+        self.btn_cancel.setEnabled(False)
+        self.win.cancel_generate()
+
+    def reject(self):
+        # Esc eller krysset medan banorna räknas: avbryt beräkningen först
+        if getattr(self, "_building", False):
+            self._cancel_build()
+            return
+        super().reject()
+
+    def _build_inner(self, tb) -> bool:
+        from .busy import busy
+        w = self.win
+        with busy(w, "Skapar bearbetningarna …"):
+            self._make_operations(tb)
+        self.btn_cancel.setEnabled(True)
+        self.btn_cancel.show()
+        ok = w.generate(wait=True)     # guiden visar tiden, så banorna behövs nu
+        if not ok and self._build_cancelled:
+            return False                # stanna på sidan, banorna räknas inte
+        m = w.project.machine
+        total = sum(tp.estimate_seconds(m.rapid_rate, m.accel, m.limits()) for tp in w.toolpaths)
+        from .main_window import fmt_time
+        ops = "".join(f"<li>{op.display_name()} – {w.library.get(op.tool_id).name}</li>"
+                      for op in w.project.operations)
+        warn = "".join(f"<li style='color:{col('warn')}'>{m}</li>"
+                       for msgs in w.panel.warnings.values() for m in msgs)
+        self.done_info.setText(
+            f"Fräsningen tar ungefär <b>{fmt_time(total)}</b>.<ol>{ops}</ol>"
+            + (f"<b>Bra att veta:</b><ul>{warn}</ul>" if warn else ""))
+        return True
+
+    def _make_operations(self, tb):
+        w = self.win
+        w.project.operations.clear()
         tool = w.library.get(tb.property("tid"))
         w.settings.setValue("last_tool", tool.id)
         s = w.project.stock
@@ -756,7 +809,12 @@ class GuideDialog(QDialog):
             if q == "fine":
                 fin.direction = "xw"     # höjdkurvor på de branta väggarna
             if self.cut3d.isChecked():
-                cut_tool = tool if tool.type == "flat" else None
+                # Skär ut med en fräs som når genom hela materialet (förr samma fräs
+                # som grovfräsningen: en 2 mm-fräs med 8 mm skär i 10 mm material
+                # lät skaftet gnida mot delens kant)
+                from ..tools import reaching_tool, FLAT as _F
+                cut_tool = reaching_tool(w.library.tools, tool if tool.type == _F else None,
+                                         s.thickness)
                 w.add_operation(PROFILE, select=False, tool=cut_tool, model_outline=True)
         else:
             order = [("drill", DRILL), ("pocket", POCKET), ("vcarve", VCARVE), ("engrave", PROFILE),
@@ -768,6 +826,9 @@ class GuideDialog(QDialog):
                 if not self.what[key].isChecked():
                     continue
                 use = vtool if key == "vcarve" else tool
+                if key == "cut" and tool.type != VBIT:
+                    from ..tools import reaching_tool
+                    use = reaching_tool(w.library.tools, tool, s.thickness + 0.3) or tool
                 w.view2d.select_ids(self._sets[key])
                 op = w.add_operation(kind, tool=use)
                 if op is None:
@@ -798,18 +859,6 @@ class GuideDialog(QDialog):
                     op.tab_height = max(0.6, round(s.thickness * 0.3, 1))
             w.panel.refresh_list(0)
         w.refresh_all(fit=True)
-        w.generate(wait=True)          # guiden visar tiden, så banorna behövs nu
-        m = w.project.machine
-        total = sum(tp.estimate_seconds(m.rapid_rate, m.accel, m.limits()) for tp in w.toolpaths)
-        from .main_window import fmt_time
-        ops = "".join(f"<li>{op.display_name()} – {w.library.get(op.tool_id).name}</li>"
-                      for op in w.project.operations)
-        warn = "".join(f"<li style='color:{col('warn')}'>{m}</li>"
-                       for msgs in w.panel.warnings.values() for m in msgs)
-        self.done_info.setText(
-            f"Fräsningen tar ungefär <b>{fmt_time(total)}</b>.<ol>{ops}</ol>"
-            + (f"<b>Bra att veta:</b><ul>{warn}</ul>" if warn else ""))
-        return True
 
     def _simulate(self):
         self.win.tabs.setCurrentWidget(self.win.simview)
