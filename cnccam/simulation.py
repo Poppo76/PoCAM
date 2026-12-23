@@ -15,6 +15,10 @@ Två kontroller till (1.9):
 * **Skaft och spännhylsa** (``holder_hits``): går fräsen så djupt att skaftet
   ovanför skärlängden, eller spännhylsan ovanför utsticket, kommer ner i
   material som finns kvar, räknas det som en krock.
+
+Och (2.3.4) **spännjärn** (``clamps``): kommer fräsen, skaftet eller
+spännhylsan (verktygshuvudet) in i ett spännjärn räknas det som en krock
+(``clamp_hits``), även för snabbförflyttningar och ovanför materialet.
 """
 from __future__ import annotations
 
@@ -108,6 +112,10 @@ class HeightMap:
         self.gouge_marks: list[tuple[float, float, float]] = []
         self.holder: dict[int, OpHit] = {}            # bearbetning -> skaft/hylsa i material
         self.holder_marks: list[tuple[float, float, float]] = []
+        # Spännjärnen (clamps.clamp_list) och krockar med dem
+        self.clamps: list[dict] = []
+        self.clamp_hits: dict[int, OpHit] = {}        # bearbetning -> krock med spännjärn
+        self.clamp_marks: list[tuple[float, float, float]] = []
 
     def reset(self):
         self.z[:] = 0.0
@@ -116,11 +124,14 @@ class HeightMap:
         self.gouge_marks.clear()
         self.holder.clear()
         self.holder_marks.clear()
+        self.clamp_hits.clear()
+        self.clamp_marks.clear()
 
     def copy_state(self):
         from copy import deepcopy
         return (self.z.copy(), list(self.collisions), deepcopy(self.gouges),
-                list(self.gouge_marks), deepcopy(self.holder), list(self.holder_marks))
+                list(self.gouge_marks), deepcopy(self.holder), list(self.holder_marks),
+                deepcopy(self.clamp_hits), list(self.clamp_marks))
 
     def set_state(self, state):
         from copy import deepcopy
@@ -131,6 +142,9 @@ class HeightMap:
             self.gouge_marks = list(state[3])
             self.holder = deepcopy(state[4])
             self.holder_marks = list(state[5])
+        if len(state) > 6:
+            self.clamp_hits = deepcopy(state[6])
+            self.clamp_marks = list(state[7])
 
     # ------------------------------------------------------------ modellen
     def set_model(self, tris: np.ndarray | None) -> None:
@@ -227,9 +241,37 @@ class HeightMap:
         j1 = min(self.ny, int((max(y0, y1) + r) / dy) + 2)
         return i0, i1, j0, j1
 
+    def _check_clamps(self, s: "Step") -> None:
+        """Kommer fräsen, skaftet eller spännhylsan in i ett spännjärn?"""
+        from .clamps import reach, _seg_hits
+        zlow = min(s.z0, s.z1)
+        P = np.array([[s.x0, s.y0]], float)
+        Q = np.array([[s.x1, s.y1]], float)
+        for k, c in enumerate(self.clamps, 1):
+            if zlow >= c["z"] - HOLDER_TOL:
+                continue                    # hela verktyget är ovanför spännjärnet
+            rr = reach(s.tool, zlow, c)
+            if not _seg_hits(P, Q, c, rr)[0]:
+                continue
+            # Hur långt in, och var (närmaste punkten på spännjärnet)
+            from shapely.geometry import LineString, Point
+            from shapely.ops import nearest_points
+            from .clamps import clamp_box
+            seg = (Point(s.x0, s.y0) if (s.x0, s.y0) == (s.x1, s.y1)
+                   else LineString([(s.x0, s.y0), (s.x1, s.y1)]))
+            bx = clamp_box(c)
+            d = seg.distance(bx)
+            pt = nearest_points(bx, seg)[0]
+            what = ("fräsen" if rr <= s.tool.diameter / 2 + 1e-9 else "spännhylsan"
+                    if zlow + s.tool.stickout_len() < c["z"] else "skaftet")
+            self._note(self.clamp_hits, self.clamp_marks, s.op_index, rr - d,
+                       pt.x, pt.y, c["z"], f"{what}|{k}")
+
     def apply(self, s: Step) -> None:
         tool = s.tool
         r = tool.diameter / 2
+        if self.clamps:
+            self._check_clamps(s)
         if min(s.z0, s.z1) >= 0 and s.kind != RAPID:
             return  # ovanför materialet
         i0, i1, j0, j1 = self._window(s.x0, s.y0, s.x1, s.y1, r)
@@ -250,6 +292,16 @@ class HeightMap:
         inside = d <= r
         if not inside.any():
             return
+        if L2 > 1e-12 and abs(s.z1 - s.z0) > 1e-9 and tool.type not in (BALL, VBIT):
+            # Planfräs på en sluttande rörelse: rutan skärs ner till det lägsta
+            # läget där fräsen täcker den, inte bara där fräsens mitt är närmast.
+            # Förr blev det kvar en kil bakom fräsen i en ramp nedåt, och lyftet
+            # efteråt såg ut som en krock med materialet.
+            tu = ((X - s.x0) * ax + (Y - s.y0) * ay) / L2
+            dp2 = (X - s.x0) ** 2 + (Y - s.y0) ** 2 - tu * tu * L2
+            h = np.sqrt(np.maximum(r * r - dp2, 0.0) / L2)
+            tt = np.clip(tu + h if s.z1 < s.z0 else tu - h, 0.0, 1.0)
+            zc = s.z0 + tt * (s.z1 - s.z0)
         if tool.type == BALL:
             prof = r - np.sqrt(np.maximum(r * r - d * d, 0.0))
         elif tool.type == VBIT:
@@ -356,6 +408,12 @@ class BarSim:
         self._clock = 1
         self._colver = np.ones(self.nx, np.int64)
         self._slabs: dict = {}
+        # Lösa bitar (som inte längre sitter ihop med stångens ändar) faller bort.
+        # Bara vid Runt om: där hålls stången i ändarna.
+        self.drop_loose_pieces = flip is None
+        self._side = 0                # vyn som senaste steget fräste i
+        self._dropped_at = 1          # klockan när lösa bitar senast togs bort
+        self.loose_removed = 0.0      # mm³ som fallit bort
 
     # ---------------------------------------------------------------- läge
     def _touch(self, i0: int = 0, i1: int | None = None):
@@ -366,10 +424,38 @@ class BarSim:
     def reset(self):
         self.vox[:] = True
         self.collisions.clear()
+        self._side = 0
+        self.loose_removed = 0.0
         self._touch()
 
+    def drop_loose(self) -> int:
+        """Ta bort lösa bitar: material som inte längre sitter ihop med någon av
+        stångens ändar (där den är fastspänd). I verkligheten faller de bort när
+        fräsen skär loss dem, eller när stången vrids. Returnerar antal kuber."""
+        if not self.drop_loose_pieces or self._dropped_at == self._clock:
+            return 0
+        self._dropped_at = self._clock
+        from scipy import ndimage
+        lab, n = ndimage.label(self.vox)
+        if n <= 1:
+            return 0
+        held = np.union1d(np.unique(lab[0]), np.unique(lab[-1]))
+        held = held[held > 0]
+        if len(held) == 0:
+            # Ändarna är bortfrästa: behåll den största biten
+            held = np.array([int(np.argmax(np.bincount(lab.ravel())[1:])) + 1])
+        loose = (lab > 0) & ~np.isin(lab, held)
+        cnt = int(loose.sum())
+        if cnt:
+            self.vox[loose] = False
+            cols = np.flatnonzero(loose.any(axis=(1, 2)))
+            self._touch(int(cols[0]), int(cols[-1]) + 1)
+            self._dropped_at = self._clock
+            self.loose_removed += cnt * self.dx * self.dy * self.dz
+        return cnt
+
     def copy_state(self):
-        return np.packbits(self.vox, axis=None), list(self.collisions)
+        return np.packbits(self.vox, axis=None), list(self.collisions), self._side
 
     def set_state(self, state):
         n = self.vox.size
@@ -379,6 +465,7 @@ class BarSim:
             self._touch(int(changed[0]), int(changed[-1]) + 1)
         self.vox = new
         self.collisions = list(state[1])
+        self._side = state[2] if len(state) > 2 else 0
 
     def removed_volume(self) -> float:
         return float((~self.vox).sum() * self.dx * self.dy * self.dz)
@@ -418,6 +505,11 @@ class BarSim:
 
     # ---------------------------------------------------------------- fräsning
     def apply(self, s: Step) -> None:
+        k = getattr(s, "side", 0) % 4
+        if k != self._side:
+            # Stången lossas och vrids: det som skurits loss har fallit bort
+            self.drop_loose()
+            self._side = k
         # Långa rörelser delas upp, så att rutan runt rörelsen inte blir hela stången
         L = math.hypot(s.x1 - s.x0, s.y1 - s.y0)
         n = int(L // 8.0) + 1

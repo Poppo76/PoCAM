@@ -23,6 +23,8 @@ def _fmt(v: float) -> str:
 def spindle_s(rpm: int, project: Project) -> int:
     """Räkna om varvtal till GRBL:s S-värde ($30)."""
     m = project.machine
+    if m.max_rpm <= 0:
+        return int(round(m.s_max))       # okänt maxvarv: full spindel
     rpm = min(rpm, m.max_rpm)
     return int(round(rpm / m.max_rpm * m.s_max))
 
@@ -185,12 +187,25 @@ def toolchange_block(tool, number: int, project: Project, mode: str) -> list[str
     top = -oz                       # materialets ovansida i arbetskoordinater
     # Bytet görs högt upp, så att det finns plats för touch plate under fräsen
     # (säker höjd 5 mm räcker inte för en 15 mm platta)
-    change = _fmt(top + change_height(m))
-    out = ["M5", f"G0 Z{change}",
-           f"G0 X{_fmt(m.change_x - ox)} Y{_fmt(m.change_y - oy)}",
+    # Med spännjärn: sidledes över dem (de kan vara högre än byteshöjden) och ner
+    # till byteshöjden först på plats, om inget spännjärn står just där.
+    from .clamps import near_clamp
+    low = change_height(m)
+    high = travel_height(project)
+    change, travel = _fmt(top + low), _fmt(top + high)
+
+    def go(x, y):
+        moves = [f"G0 X{_fmt(x - ox)} Y{_fmt(y - oy)}"]
+        if high > low + 1e-6 and not near_clamp(project, x, y, low, tool):
+            moves.append(f"G0 Z{change}")
+        return moves
+
+    out = ["M5", f"G0 Z{travel}", *go(m.change_x, m.change_y),
            _comment(f"Byt till T{number}: {tool.name}")]
     if mode == "m6":
         out.append(f"T{number} M6")
+        if high > low + 1e-6:
+            out.append(f"G0 Z{travel}")
         return out
     plate_top = top + m.probe_plate
     ref = project.probe_reference()
@@ -199,7 +214,8 @@ def toolchange_block(tool, number: int, project: Project, mode: str) -> list[str
         # mätas om just där. Annars blir djupet fel med ytans höjdskillnad.
         out += [_comment("Satt i fräsen. Tryck Start"),
                 "M0",
-                f"G0 X{_fmt(ref[0] - ox)} Y{_fmt(ref[1] - oy)}",
+                *([f"G0 Z{travel}"] if high > low + 1e-6 else []),
+                *go(ref[0], ref[1]),
                 _comment("Hojdkartans nollpunkt: Z mats har")]
     out += [_comment("Satt i fräsen med spetsen några mm över plattan") if ref is None
             else _comment("Spetsen ska vara några mm över plattan"),
@@ -213,7 +229,16 @@ def toolchange_block(tool, number: int, project: Project, mode: str) -> list[str
             f"G0 Z{_fmt(max(plate_top + 5, top + change_height(m)))}",
             _comment("Ta bort touch plate och klämman, tryck Start"),
             "M0"]
+    if high > low + 1e-6:
+        out.append(f"G0 Z{travel}")          # över spännjärnen innan nästa bana
     return out
+
+
+def travel_height(project) -> float:
+    """Höjd över materialet för förflyttningar vid ett verktygsbyte: byteshöjden,
+    eller högre om spännjärnen är högre."""
+    from .clamps import clear_height
+    return max(change_height(project.machine), clear_height(project) or 0.0)
 
 
 def change_height(m) -> float:
@@ -284,7 +309,8 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
     out.append(_comment(f"Verktyg: {tool.name}, D{_fmt(tool.diameter)} mm"))
     out.append(_comment(f"Material: {_fmt(project.stock.width)} x {_fmt(project.stock.height)} x "
                         f"{_fmt(project.stock.thickness)} mm"))
-    out.append(_comment(f"Nollpunkt: {project.stock.origin_text()}"))
+    out.append(_comment(f"Nollpunkt: {project.stock.origin_xy_text()}"))
+    out.append(_comment(f"Nollpunkt: {project.stock.origin_z_text()}"))
     if getattr(project.model_placement, "rotary", False):
         out.append(_comment("Runt om: kor vy 1, 2 ... i ordning. Mellan vyerna: vrid stangen "
                             "ett kvarts varv mot dig, nolla X mot anden, Y mot framkanten och "
@@ -296,11 +322,16 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
     # Flytta alla koordinater så att de räknas från vald nollpunkt
     ox, oy, oz = project.stock.origin()
     out.append("G21 G90 G17 G94 G54")      # mm, absolut, XY-plan, mm/min, arbetskoordinater
-    out.append(f"G0 Z{_fmt(m.safe_z - oz)}")
+    # Spännjärn: första förflyttningen (från okänt läge) går över dem
+    from .clamps import clear_height, safe_rapid
+    start_z = max(m.safe_z, clear_height(project) or m.safe_z)
+    if start_z > m.safe_z:
+        out.append(_comment(f"Spannjarn: forsta forflyttningen pa Z{_fmt(start_z - oz)}"))
+    out.append(f"G0 Z{_fmt(start_z - oz)}")
 
     current_s = None
-    last = {"X": None, "Y": None, "Z": _fmt(m.safe_z - oz), "f": None, "g": "G0"}
-    pos = [None, None, m.safe_z - oz]
+    last = {"X": None, "Y": None, "Z": _fmt(start_z - oz), "f": None, "g": "G0"}
+    pos = [None, None, start_z - oz]
     mode = toolchange or getattr(m, "toolchange", "files")
     order = []
     for tp in toolpaths:
@@ -338,7 +369,7 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
             out += toolchange_block(tp.tool, tool_number(tp.tool, order), project, mode)
             current_tool = tp.tool.id
             current_s = None
-            zc = (-oz) + change_height(m)
+            zc = (-oz) + travel_height(project)
             last.update(X=None, Y=None, Z=_fmt(zc), f=None, g=None)
             pos[:] = [None, None, zc]
             after_change = True
@@ -366,6 +397,11 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
         while k < len(mv):
             a = mv[k]
             if a.kind == RAPID:
+                if pos[0] is not None:
+                    # Förflyttning mellan banor (eller till verktygsbytet): över spännjärnen
+                    for x, y, z in safe_rapid(project, (pos[0] + ox, pos[1] + oy, pos[2] + oz),
+                                              (a.x, a.y, a.z), tp.tool):
+                        emit("G0", x - ox, y - oy, z - oz)
                 if after_change and _fmt(a.z - oz) != last["Z"]:
                     # Efter bytet: först i sidled på bytehöjden, sedan ner
                     emit("G0", a.x - ox, a.y - oy, pos[2])
@@ -391,7 +427,11 @@ def write_gcode(toolpaths: list[Toolpath], project: Project, title: str = "",
                 for q in pts[1:]:
                     emit("G1", *q, f=a.f)
             k = e + 1
-    out.append(f"G0 Z{_fmt(m.safe_z - oz)}")
+    end_z = m.safe_z
+    if pos[0] is not None and safe_rapid(project, (pos[0] + ox, pos[1] + oy, m.safe_z),
+                                         (ox, oy, m.safe_z), toolpaths[-1].tool):
+        end_z = clear_height(project)      # hemresan till X0 Y0 går över spännjärnen
+    out.append(f"G0 Z{_fmt(end_z - oz)}")
     out.append("M5")
     out.append("G0 X0 Y0")
     out.append("M2")

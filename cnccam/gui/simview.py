@@ -43,6 +43,16 @@ def fmt(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+def _box_mesh(x, y, z, w, h, d):
+    """En kloss (spännjärn) som trianglar."""
+    v = np.array([[x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z],
+                  [x, y, z + d], [x + w, y, z + d], [x + w, y + h, z + d], [x, y + h, z + d]],
+                 float)
+    f = np.array([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
+                  [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
+    return gl.MeshData(vertexes=v, faces=f)
+
+
 class SimulationView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -191,6 +201,8 @@ class SimulationView(QWidget):
         self.model = None if self.rotary else model
         if self.model is not None:
             self.hm.set_model(self.model)
+        if isinstance(self.hm, HeightMap) and not self.flip:
+            self.hm.clamps = list(getattr(self, "clamps", None) or [])
         self.compare.setVisible(self.model is not None)
         self.snapshots = {0: self.hm.copy_state()}
         # Högst ca 200 MB sparade lägen, oavsett hur många steg banan har
@@ -245,6 +257,14 @@ class SimulationView(QWidget):
             box.translate(0, 0, -s.thickness)
             self.view.addItem(box)
             self.static_items.append(box)
+            # Spännjärnen (hinder) som orange klossar på materialet
+            for c in (getattr(self, "clamps", None) or []) if not self.flip else []:
+                item = gl.GLMeshItem(meshdata=_box_mesh(c["x"], c["y"], 0.0, c["w"], c["h"],
+                                                        c["z"]),
+                                     color=(1.0, 0.55, 0.15, 0.85), smooth=False,
+                                     shader="shaded")
+                self.view.addItem(item)
+                self.static_items.append(item)
         # Verktyget
         self.tool_item = gl.GLMeshItem(meshdata=gl.MeshData.cylinder(rows=1, cols=24,
                                        radius=[1.5, 1.5], length=25),
@@ -595,6 +615,21 @@ class SimulationView(QWidget):
             lines.append(tr(f"⚠ {len(col)} snabbförflyttning(ar) går genom material (röda "
                             "prickar). Höj säker höjd eller ändra ordningen."))
         hm = self.hm
+        cm = getattr(hm, "clamp_marks", [])
+        if cm:
+            self.collision_item.setData(pos=np.array(list(col) + list(cm)))
+        for k, h in sorted(getattr(hm, "clamp_hits", {}).items()):
+            what, _, num = (h.what or "fräsen|1").partition("|")
+            name = self._op_name(k)
+            if what == "spännhylsan":
+                lines.append(tr(f"⚠ KROCK: spännhylsan går in i spännjärn {num} i {name} "
+                                "(röda prickar). Räkna om banorna eller flytta spännjärnet."))
+            elif what == "skaftet":
+                lines.append(tr(f"⚠ KROCK: skaftet går in i spännjärn {num} i {name} "
+                                "(röda prickar). Räkna om banorna eller flytta spännjärnet."))
+            else:
+                lines.append(tr(f"⚠ KROCK: fräsen går in i spännjärn {num} i {name} "
+                                "(röda prickar). Räkna om banorna eller flytta spännjärnet."))
         gm = getattr(hm, "gouge_marks", [])
         hmk = getattr(hm, "holder_marks", [])
         if self.gouge_item is not None:
@@ -641,6 +676,8 @@ class SimulationView(QWidget):
         step = 1
         if self.playing or self._coarse:
             step = max(1, int(math.ceil((hm.vox.size / PLAY_VOXELS) ** (1 / 3))))
+        if step == 1 and not self.playing and hm.drop_loose():
+            self._mesh_key = None             # lösa bitar föll bort: rita om
         key = (self.pos, self._partial[:3] if self._partial else None, step)
         now = time.perf_counter()
         # Under uppspelning räknas ytan om högst var MESH_INTERVAL s (fräsen flyttas
@@ -733,7 +770,6 @@ def surface_shade(zt: np.ndarray, dx: float, dy: float, sigma: float = 1.2) -> n
 def tool_mesh(tool, length: float | None = None, cols: int = 32):
     """Verktygets form som en rotationskropp: skär (plan, kula eller V-spets),
     skaft ovanför skärlängden och en spännhylsa överst."""
-    import pyqtgraph.opengl as gl
     r = tool.diameter / 2
     rs = tool.shank_d() / 2
     fl = tool.flute_len()
@@ -752,7 +788,8 @@ def tool_mesh(tool, length: float | None = None, cols: int = 32):
     prof.append((so, rs))
     from ..tools import holder_radius
     cr = holder_radius(tool)
-    prof += [(so, cr * 0.8), (so + 2, cr), (so + 14, cr), (so + 14, 0.0)]
+    hl = tool.holder_len() if hasattr(tool, "holder_len") else 14.0
+    prof += [(so, cr * 0.8), (so + min(2.0, hl / 3), cr), (so + hl, cr), (so + hl, 0.0)]
     prof = [(0.0, 0.0)] + prof
     ang = np.linspace(0, 2 * math.pi, cols, endpoint=False)
     verts = []
@@ -764,4 +801,37 @@ def tool_mesh(tool, length: float | None = None, cols: int = 32):
             a, b = i * cols + j, i * cols + (j + 1) % cols
             c, d = a + cols, b + cols
             faces += [(a, b, d), (a, d, c)]
-    return gl.MeshData(vertexes=np.array(verts, float), faces=np.array(faces, int))
+    return safe_mesh(np.array(verts, float), np.array(faces, int))
+
+
+def clean_mesh(verts: np.ndarray, faces: np.ndarray, eps: float = 1e-12):
+    """Tar bort trianglar utan yta (t.ex. vid verktygets spets där alla hörn
+    ligger i samma punkt) och räknar ut normaler per hörn utan att dela med
+    noll. Returnerar (hörn, trianglar, normaler)."""
+    verts = np.asarray(verts, float).reshape(-1, 3)
+    faces = np.asarray(faces, np.int64).reshape(-1, 3)
+    if len(faces):
+        v = verts[faces]
+        fn = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
+        keep = (fn * fn).sum(axis=1) > eps
+        faces, fn = faces[keep], fn[keep]
+    else:
+        fn = np.zeros((0, 3))
+    vn = np.zeros_like(verts)
+    for k in range(3):
+        np.add.at(vn, faces[:, k], fn)
+    ln = np.sqrt((vn * vn).sum(axis=1))
+    ok = ln > eps
+    vn[ok] /= ln[ok, None]
+    vn[~ok] = 0.0
+    return verts, faces, vn.astype(np.float32)
+
+
+def safe_mesh(verts, faces):
+    """MeshData utan trianglar utan yta och med färdiga normaler, så att
+    pyqtgraph inte delar med noll (RuntimeWarning: invalid value)."""
+    import pyqtgraph.opengl as gl
+    v, f, n = clean_mesh(verts, faces)
+    md = gl.MeshData(vertexes=v, faces=f)
+    md._vertexNormals = n
+    return md

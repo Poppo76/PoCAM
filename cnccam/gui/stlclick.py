@@ -9,8 +9,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from PySide6.QtWidgets import QMenu, QMessageBox, QApplication
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QMenu, QMessageBox
 
 from .. import stlpick as sp
 from ..model3d import model_size, orientation, _rot
@@ -143,8 +142,8 @@ class StlClickMixin:
 
     def _rotary_block(self) -> bool:
         if getattr(self.project.model_placement, "rotary", False):
-            QMessageBox.information(self, "Runt om", "Stäng av Runt om först: där vrids "
-                                    "stången med knappen Runt om.")
+            QMessageBox.information(self, "Runt om", "Med Runt om påslaget vrider du "
+                                    "modellen med knappen Runt om (X, Y och Z i grader).")
             return True
         return False
 
@@ -206,14 +205,13 @@ class StlClickMixin:
             self.statusBar().showMessage(
                 "Klick i modellen fungerar inte med Runt om. Använd 3D grov och 3D fin.", 6000)
             return
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        from .busy import busy
         try:
-            pick = self.analyze_click(index, point)
+            with busy(self, "Tittar på ytan du klickade på …"):
+                pick = self.analyze_click(index, point)
         except Exception as e:  # visa felet hellre än att krascha
-            QApplication.restoreOverrideCursor()
             self.statusBar().showMessage(f"Kunde inte förstå klicket: {e}", 8000)
             return
-        QApplication.restoreOverrideCursor()
         self._last_pick = pick
         self.view3d.set_highlight(pick.highlight, point)
         menu = self.pick_menu(pick, index, uv)
@@ -230,7 +228,6 @@ class StlClickMixin:
 
     def pick_menu(self, pick, index=None, uv=None) -> QMenu:
         menu = QMenu(self)
-        z = pick.floor if pick.floor is not None else pick.z
         head = f"Z {sp.fmt_mm(pick.z)} under materialets ovansida"
         if abs(pick.z) < 0.005:
             head = "Z 0 mm (materialets ovansida)"
@@ -271,8 +268,38 @@ class StlClickMixin:
         if pick.kind == "flat" and pick.z < -0.005:
             top = menu.addAction("Lägg den här ytan i materialets ovansida (Z 0)")
             top.triggered.connect(lambda _=False, zz=pick.z: self.make_surface_top(zz))
+        if not getattr(self.project.model_placement, "rotary", False):
+            menu.addSeparator()
+            bot = menu.addAction("Lägg modellen på materialets botten")
+            bot.setToolTip("Modellens undersida hamnar på materialets undersida")
+            bot.triggered.connect(lambda _=False: self.model_to_bottom())
+            top0 = menu.addAction("Lägg modellen överst i materialet")
+            top0.triggered.connect(lambda _=False: self.model_to_top())
         menu.setToolTipsVisible(True)
         return menu
+
+    def model_to_bottom(self):
+        """Flytta modellen i höjdled så att dess undersida ligger på materialets botten."""
+        if self.placed_model is None:
+            return
+        s = self._view_stock()
+        zmin = float(self.placed_model[:, :, 2].min())
+        pl = self.project.model_placement
+        pl.top_offset = round(max(0.0, pl.top_offset + zmin + s.thickness), 4)
+        self._apply_model()
+        self.refresh_all(fit=False)
+        self.statusBar().showMessage(
+            f"Modellen ligger nu på materialets botten ({sp.fmt_mm(pl.top_offset)} under "
+            "ovansidan). Fräsningen runt den går ner till botten: använd offerskiva. "
+            "Tryck Generera (Ctrl+R).", 12000)
+
+    def model_to_top(self):
+        """Modellens topp i materialets ovansida (Z 0)."""
+        self.project.model_placement.top_offset = 0.0
+        self._apply_model()
+        self.refresh_all(fit=False)
+        self.statusBar().showMessage("Modellens topp ligger nu i materialets ovansida (Z 0). "
+                                     "Tryck Generera (Ctrl+R).", 10000)
 
     # ------------------------------------------------------------- förslag -> bearbetning
     def _add_poly_item(self, polys, name, circle=None) -> list[int]:

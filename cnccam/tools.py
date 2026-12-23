@@ -10,6 +10,8 @@ import uuid
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from .fileio import backup_broken, write_text
+
 # Verktygstyper
 FLAT = "flat"      # Planfräs (rak ände)
 BALL = "ball"      # Kulfräs
@@ -36,6 +38,8 @@ class Tool:
     shank: float = 0.0           # skaftdiameter ovanför skäret, mm
     flute_length: float = 0.0    # skärlängd (hur högt skäret går), mm
     stickout: float = 0.0        # utstick: längd under spännhylsan, mm
+    holder_d: float = 0.0        # chuckens/spännhylsmutterns diameter, mm (0 = ER11, 16 mm)
+    holder_length: float = 0.0   # chuckens längd (höjd) ovanför utsticket, mm (0 = 14 mm)
     material: str = "carbide"    # carbide (hårdmetall) / hss
     number: int = 0              # verktygsnummer (T-nummer), 0 = inget
     notes: str = ""
@@ -63,6 +67,14 @@ class Tool:
     def stickout_len(self) -> float:
         return self.stickout if self.stickout > 0 else round(self.flute_len() + 10, 1)
 
+    def holder_dia(self) -> float:
+        """Chuckens (spännhylsmutterns) diameter i mm."""
+        return self.holder_d if self.holder_d > 0 else max(16.0, self.shank_d() * 2.8)
+
+    def holder_len(self) -> float:
+        """Chuckens längd (höjd) i mm, från utsticket och uppåt."""
+        return self.holder_length if self.holder_length > 0 else 14.0
+
     @property
     def radius(self) -> float:
         return self.diameter / 2.0
@@ -84,9 +96,31 @@ class Tool:
 
 
 def holder_radius(tool: Tool) -> float:
-    """Spännhylsans (mutterns) radie i mm. En 3018 har ER11: mutter ca 16 mm.
-    Samma mått som simuleringen ritar."""
+    """Chuckens (spännhylsmutterns) radie i mm. En 3018 har ER11: mutter ca 16 mm.
+    Ställs in per verktyg (``holder_d``). Samma mått som simuleringen ritar."""
+    if hasattr(tool, "holder_dia"):
+        return tool.holder_dia() / 2
     return max(8.0, tool.shank_d() * 1.4)
+
+
+def reach(tool: Tool) -> float:
+    """Hur djupt fräsen kan gå utan att skaftet (eller hylsan) kommer ner i
+    materialet: skärlängden, men aldrig mer än utsticket minus 1 mm."""
+    return min(tool.flute_len(), tool.stickout_len() - 1.0)
+
+
+def reaching_tool(tools, preferred: Tool | None, depth: float, types=(FLAT,)) -> Tool | None:
+    """Fräsen som ska göra ett snitt till ``depth`` mm. ``preferred`` om den
+    når; annars den minsta (sedan kortaste) fräsen av rätt typ som når hela
+    djupet; finns ingen, ``preferred``. (Guiden tog förr samma fräs till
+    allt, och en 2 mm-fräs med 8 mm skär fick skära ut 10 mm material: skaftet
+    gned mot delens kant.)"""
+    if preferred is not None and reach(preferred) >= depth - 1e-6:
+        return preferred
+    ok = [t for t in tools if t.type in types and reach(t) >= depth - 1e-6]
+    if not ok:
+        return preferred
+    return min(ok, key=lambda t: (t.diameter, t.flute_len()))
 
 
 def default_tools() -> list[Tool]:
@@ -141,8 +175,10 @@ class ToolLibrary:
                     self.tools.extend(added)
                     self.save()
                 return
-            except (OSError, ValueError, TypeError):
-                pass  # Trasig fil: börja om med standardverktygen
+            except (OSError, ValueError, TypeError, AttributeError):
+                # Trasig fil: börja om med standardverktygen, men spara en kopia
+                # (tools.json.bak) så att de egna verktygen går att rädda
+                backup_broken(self.path)
         self.tools = default_tools()
         self.save()
 
@@ -150,7 +186,7 @@ class ToolLibrary:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {"tools": [t.to_dict() for t in self.tools],
                 "seen_defaults": [t.id for t in default_tools()]}
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        write_text(self.path, json.dumps(data, indent=2, ensure_ascii=False))
 
     def get(self, tool_id: str) -> Tool | None:
         return next((t for t in self.tools if t.id == tool_id), None)

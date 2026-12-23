@@ -108,6 +108,7 @@ class GrblSim:
             self.spindle = 0.0
             self.spindle_on = False
             self.hold = False
+            self.ov = [100, 100, 100]       # matning, snabbrörelse, spindel (%)
             self.cur = None                 # pågående rörelse
             self.state = "Alarm" if moving else "Idle"
             self.lines_in = 0
@@ -128,8 +129,10 @@ class GrblSim:
         m = self.mpos
         st = "Hold:0" if self.hold else self.state
         return (f"<{st}|MPos:{m[0]:.3f},{m[1]:.3f},{m[2]:.3f}|Bf:{PLANNER - len(self.queue)},"
-                f"{RX_SIZE - len(self.rx)}|FS:{self.feed:.0f},{self.spindle if self.spindle_on else 0:.0f}"
-                f"|WCO:{self.wco[0]:.3f},{self.wco[1]:.3f},{self.wco[2]:.3f}>")
+                f"{RX_SIZE - len(self.rx)}|FS:{self.feed:.0f},"
+                f"{self.spindle * self.ov[2] / 100 if self.spindle_on else 0:.0f}"
+                f"|WCO:{self.wco[0]:.3f},{self.wco[1]:.3f},{self.wco[2]:.3f}"
+                f"|Ov:{self.ov[0]},{self.ov[1]},{self.ov[2]}>")
 
     # ------------------------------------------------------------ in
     def receive(self, data: bytes):
@@ -153,6 +156,8 @@ class GrblSim:
                         self.queue.clear()
                         self.cur = None
                         self.state = "Idle"
+                elif 0x90 <= ch <= 0x9D:             # overrides (GRBL 1.1)
+                    self._override(ch)
                 elif ch >= 0x80:
                     pass
                 else:
@@ -161,6 +166,19 @@ class GrblSim:
                         self.overflow = True
                         self.log(f"!! BUFFERTEN SVÄMMADE ÖVER ({len(self.rx)} tecken > {RX_SIZE}). "
                                  "Sändaren skickar för mycket på en gång.")
+
+    def _override(self, ch: int):
+        ov = self.ov
+        if ch == 0x90:
+            ov[0] = 100
+        elif ch in (0x91, 0x92, 0x93, 0x94):
+            ov[0] = max(10, min(200, ov[0] + {0x91: 10, 0x92: -10, 0x93: 1, 0x94: -1}[ch]))
+        elif ch in (0x95, 0x96, 0x97):
+            ov[1] = {0x95: 100, 0x96: 50, 0x97: 25}[ch]
+        elif ch == 0x99:
+            ov[2] = 100
+        elif ch in (0x9A, 0x9B, 0x9C, 0x9D):
+            ov[2] = max(10, min(200, ov[2] + {0x9A: 10, 0x9B: -10, 0x9C: 1, 0x9D: -1}[ch]))
 
     # ------------------------------------------------------------ klocka
     def tick(self, dt: float):
@@ -204,6 +222,7 @@ class GrblSim:
                     continue
                 # Rörelse längs punktlista
                 _, pts, feed = self.cur
+                feed = feed * (self.ov[1] if feed >= 5000.0 else self.ov[0]) / 100.0
                 self.feed = feed
                 step = feed / 60.0 * t
                 while pts and step > 0:
@@ -319,12 +338,17 @@ class GrblSim:
         gs = [float(v) for k, v in words if k == "G"]
         ms = [float(v) for k, v in words if k == "M"]
         vals = {k: float(v) for k, v in words if k not in "GM"}
+        # Samma koder som GRBL 1.1 känner till (allt annat ger error:20)
         for g in gs:
-            if g not in (0, 1, 2, 3, 4, 10, 17, 21, 38.2, 53, 54, 90, 91, 94):
+            if g not in (0, 1, 2, 3, 4, 10, 17, 18, 19, 20, 21, 28, 28.1, 30, 30.1, 38.2,
+                         38.3, 38.4, 38.5, 40, 43.1, 49, 53, 54, 55, 56, 57, 58, 59, 61,
+                         80, 90, 91, 91.1, 92, 92.1, 93, 94):
                 return 20
         for m in ms:
-            if m not in (0, 1, 2, 3, 4, 5, 8, 9, 30):
+            if m not in (0, 1, 2, 3, 4, 5, 8, 9, 30, 56):
                 return 20
+        if 28 in gs or 30 in gs:
+            return 0                # hemläge: simuleras inte (rörelsen hoppas över)
         if "F" in vals:
             self.feed_set = vals["F"]
         if "S" in vals:
@@ -387,7 +411,14 @@ class GrblSim:
         return 0
 
     def _arc(self, a, b, vals, ccw):
-        cx, cy = a[0] + vals.get("I", 0.0), a[1] + vals.get("J", 0.0)
+        if "R" in vals:
+            from .gcodeimport import _r_center
+            c = _r_center(a[0], a[1], b[0], b[1], vals["R"], not ccw)
+            if c is None:
+                return None
+            cx, cy = c
+        else:
+            cx, cy = a[0] + vals.get("I", 0.0), a[1] + vals.get("J", 0.0)
         r0 = math.hypot(a[0] - cx, a[1] - cy)
         r1 = math.hypot(b[0] - cx, b[1] - cy)
         if abs(r0 - r1) > 0.005 and abs(r0 - r1) > 0.001 * r0:

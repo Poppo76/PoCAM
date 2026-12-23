@@ -17,9 +17,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import numpy as np
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
-from shapely.geometry.polygon import orient
 from shapely import affinity
 from shapely.ops import unary_union
 
