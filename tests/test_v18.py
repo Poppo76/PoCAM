@@ -182,7 +182,7 @@ def test_mesh_is_recomputed_only_where_cut():
     assert 0 < len(changed) < len(before)
     # Och resultatet är som en ny beräkning
     b2 = BarSim(b.stock, b.res)
-    b2.vox = b.vox.copy()
+    b2.set_state(b.copy_state())
     fresh = b2.mesh()
     assert len(after[1]) == len(fresh[1])
     # Bakåt (sparat läge) räknas om där det skiljer

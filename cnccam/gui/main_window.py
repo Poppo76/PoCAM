@@ -2884,6 +2884,8 @@ class MainWindow(StlClickMixin, QMainWindow):
 
     def _update_sim(self, shown, moved, stale):
         """Bygg simuleringen (fliken Simulering) med banorna som visas."""
+        # Materialet visas direkt och resultatet räknas fram utan att fönstret fryser
+        show = {"material": self.project.material, "wait": False}
         pl = self.project.model_placement
         if getattr(pl, "rotary", False) and self.model is not None:
             # Runt om: hela stången i 3D med alla vyernas banor, så att man
@@ -2897,7 +2899,7 @@ class MainWindow(StlClickMixin, QMainWindow):
                                   self.project.machine.rapid_rate,
                                   accel=self.project.machine.accel,
                                   limits=self.project.machine.limits(),
-                                  sides=rotary_sides(pl))
+                                  sides=rotary_sides(pl), **show)
         elif self.project.two_sided:
             # Tvåsidig: materialet i 3D. Sida 1 fräses, materialet vänds och
             # sida 2 fräses; det som tas bort på en sida syns från den andra.
@@ -2905,7 +2907,7 @@ class MainWindow(StlClickMixin, QMainWindow):
                                   self.project.machine.rapid_rate,
                                   accel=self.project.machine.accel,
                                   limits=self.project.machine.limits(),
-                                  flip=self.project.flip_axis)
+                                  flip=self.project.flip_axis, **show)
         else:
             # Simuleringen visar ovansidan (sida 1)
             from ..clamps import clamp_list
@@ -2916,7 +2918,7 @@ class MainWindow(StlClickMixin, QMainWindow):
                                   self.project.machine.rapid_rate,
                                   accel=self.project.machine.accel,
                                   limits=self.project.machine.limits(),
-                                  model=self.placed_model)
+                                  model=self.placed_model, **show)
 
     def _tab_changed(self, _=None):
         crashlog.note(f"Flik {self.tabs.tabText(self.tabs.currentIndex())}")

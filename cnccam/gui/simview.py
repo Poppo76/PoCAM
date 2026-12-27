@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
 try:
@@ -18,7 +18,10 @@ try:
 except Exception:  # pragma: no cover
     HAVE_GL = False
 
+if HAVE_GL:
+    from . import simgl
 from .theme import is_dark
+from ..simfast import Packed
 from ..simulation import BarSim, HeightMap, build_steps
 
 PLAY_CELLS = 120_000          # rutor som visas under uppspelning (mjukare bild)
@@ -26,14 +29,16 @@ PLAY_VOXELS = 350_000         # Runt om: kuber som visas under uppspelning
 TURN_SPEED = 300.0            # Runt om: grader per sekund när stången vrids mellan vyerna
 MESH_INTERVAL = 0.06          # Runt om/tvåsidig: räkna om ytan högst var 0,06 s under uppspelning
 SNAPSHOT_EVERY = 300          # spara läget var 300:e steg för snabb bakåtspolning
-WOOD_TOP = np.array([0.87, 0.73, 0.52])
-WOOD_CUT = np.array([0.78, 0.60, 0.38])
-THROUGH = np.array([0.20, 0.20, 0.23])
+SLICE = 0.03                  # s: så länge räknas simuleringen innan fönstret får svara igen
+LOAD_CHUNK = 256              # steg åt gången medan simuleringen laddas
 # Jämförelse med modellen: kvar ovanför modellen och inskärning i den
 LEFT_THIN = np.array([0.30, 0.78, 0.74])      # 0,1–0,5 mm kvar (turkos)
 LEFT_THICK = np.array([0.55, 0.36, 0.85])     # 2 mm eller mer kvar (lila)
 GOUGE = np.array([1.00, 0.30, 0.62])          # inskuret i modellen (rosa)
 LEFT_MIN = 0.1                                # mindre än så räknas som färdigt
+FLUTE = np.array([0.80, 0.82, 0.86])         # fräsens skär, skaft och spännhylsa
+SHANK = np.array([0.74, 0.76, 0.80])
+NUT = np.array([0.36, 0.39, 0.44])
 SPEEDS = [("1×", 1), ("5×", 5), ("20×", 20), ("100×", 100), ("Max", 0)]
 
 
@@ -65,6 +70,11 @@ class SimulationView(QWidget):
         self.playing = False
         self.dirty = True
         self._last_tick = 0.0
+        # Laddning i omgångar (fönstret fryser inte): steget den är på väg till
+        self.background = False
+        self._goal: int | None = None
+        self._drawn = 0.0             # när bilden senast ritades under laddningen
+        self._work = 0.0              # räknetid sedan dess
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -72,8 +82,10 @@ class SimulationView(QWidget):
             lay.addWidget(QLabel("Simuleringen kräver OpenGL (paketet PyOpenGL)."))
             self.view = None
             return
-        self.view = gl.GLViewWidget()
-        self.view.setBackgroundColor("#2b3038" if is_dark() else "#20242a")
+        self.look = simgl.look_for(None)
+        self.view = simgl.view_widget()
+        self.view.setBackgroundColor("#2b3038" if is_dark() else "#c9ced5")
+        self.view.addItem(simgl.background(is_dark()))
         lay.addWidget(self.view, 1)
 
         bar = QHBoxLayout()
@@ -113,6 +125,16 @@ class SimulationView(QWidget):
         bar.addWidget(self.slider, 1)
         bar.addWidget(self.info)
         lay.addLayout(bar)
+        self.load_bar = QProgressBar()
+        self.load_bar.setRange(0, 1000)
+        self.load_bar.setTextVisible(False)
+        self.load_bar.setStyleSheet("QProgressBar { min-height: 4px; max-height: 4px; border: 0;"
+                                    " margin: 0 6px; padding: 0 }")
+        keep = self.load_bar.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)        # bilden hoppar inte när den försvinner
+        self.load_bar.setSizePolicy(keep)
+        self.load_bar.setVisible(False)
+        lay.addWidget(self.load_bar)
         self.legend = QLabel()
         self.legend.setStyleSheet("padding: 0 6px 2px 6px")
         self.legend.setWordWrap(True)
@@ -121,6 +143,7 @@ class SimulationView(QWidget):
         self.warn = QLabel()
         self.warn.setStyleSheet("color: #ff6b4a; padding: 0 6px 4px 6px")
         self.warn.setWordWrap(True)
+        self.warn.setVisible(False)
         lay.addWidget(self.warn)
 
         self.btn_start.clicked.connect(lambda: self.seek(0))
@@ -133,8 +156,11 @@ class SimulationView(QWidget):
         self.timer.setTimerType(Qt.PreciseTimer)
         self._partial = None          # (x, y, z) där verktyget är mitt i ett steg
         self._mesh_tool = None
-        self._disp_k = 1
         self.timer.timeout.connect(self._tick)
+
+        self.load_timer = QTimer(self)
+        self.load_timer.setInterval(0)
+        self.load_timer.timeout.connect(self._load_slice)
 
         self.surface = None
         self.tool_item = None
@@ -161,7 +187,7 @@ class SimulationView(QWidget):
         self.dirty = True
 
     def set_data(self, stock, toolpaths, rapid_rate, reset_camera=False, accel=500.0, limits=None,
-                 sides=None, flip=None, model=None):
+                 sides=None, flip=None, model=None, material=None, wait=True):
         """Ny verktygsbana: räkna om och visa det färdiga resultatet.
 
         ``sides`` (Runt om): kvartsvarven för vy 1, 2, … Då visas stången i 3D
@@ -173,11 +199,18 @@ class SimulationView(QWidget):
 
         ``model``: 3D-modellens trianglar i materialets koordinater. Då jämförs
         resultatet med modellen (kvar material och inskärningar). Bara för
-        vanlig fräsning ovanifrån."""
+        vanlig fräsning ovanifrån.
+
+        ``material``: materialets nyckel i biblioteket (färg och yta).
+
+        ``wait=False``: visa materialet direkt och räkna fram resultatet i
+        omgångar, så att fönstret inte fryser."""
         if self.view is None:
             return
         self.dirty = False
         self.stop()
+        self.background = not wait
+        self.look = simgl.look_for(material)
         self.stock = stock
         self.toolpaths = toolpaths
         self.flip = flip if flip in ("x", "y") else None
@@ -196,8 +229,13 @@ class SimulationView(QWidget):
             self.follow.setText(tr("Vrid stången"))
         self.steps = build_steps(toolpaths, rapid_rate, accel, limits, sides=self.sides,
                                  by_face=bool(self.flip))
+        self.packed = Packed(self.steps)
         self.ends = [s.t_end for s in self.steps]
-        self.hm = (BarSim(stock, flip=self.flip) if self.rotary else HeightMap(stock))
+        if self.rotary:
+            self.hm = BarSim(stock, flip=self.flip)
+            self.hm.colors = self.look.top, self.look.cut
+        else:
+            self.hm = HeightMap(stock)
         self.model = None if self.rotary else model
         if self.model is not None:
             self.hm.set_model(self.model)
@@ -213,13 +251,9 @@ class SimulationView(QWidget):
         self.slider.blockSignals(True)
         self.slider.setRange(0, len(self.steps))
         self.slider.blockSignals(False)
-        self._advance_to(len(self.steps))
-        self.sim_time = self.ends[-1] if self.ends else 0.0
-        self._angle = 90.0 * self._cur_side()
-        self._refresh()
+        self._go_to(len(self.steps))
 
     def _build_scene(self, reset_camera):
-        self._disp_k = 1
         self._mesh_tool = None
         self._partial = None
         for it in self.static_items + [self.surface, self.tool_item, self.collision_item,
@@ -228,61 +262,48 @@ class SimulationView(QWidget):
                 self.view.removeItem(it)
         self.static_items = []
         s = self.stock
-        hm = self.hm
         self._mesh_key = None
+        dark = is_dark()
+        self._block = None
+        self.surface = gl.GLMeshItem(meshdata=gl.MeshData(), smooth=True,
+                                     shader=self.look.shader())
+        self.view.addItem(self.surface)
         if self.rotary:
             # Stången som en sluten yta. Den läggs på bordet i _bar_transform.
-            self.surface = gl.GLMeshItem(meshdata=gl.MeshData(), smooth=True, shader="shaded")
-            self.view.addItem(self.surface)
-            # Bordet under stången
-            grid = gl.GLGridItem()
             big = s.thickness if self.flip else max(s.height, s.thickness)
-            if self.flip:
-                grid.setSize(s.width * 1.4, s.height * 1.4)
-                grid.translate(s.width / 2, s.height / 2, -big - 0.05)
-            else:
-                grid.setSize(s.width * 1.6, big * 3)
-                grid.translate(s.width / 2, big / 2, -big - 0.05)
-            grid.setSpacing(5, 5)
-            grid.setColor((255, 255, 255, 30))
-            self.view.addItem(grid)
-            self.static_items.append(grid)
+            floor = -big - 0.05
+            items = simgl.table(s.width, s.height if self.flip else big, floor, dark,
+                                max(15.0, 0.4 * max(s.width, big)))
+            items.append(simgl.shadow(s.width, s.height if self.flip else big, floor + 0.04,
+                                      0.35 * big + 2, 0.4))
         else:
-            self.surface = gl.GLSurfacePlotItem(x=hm.xs, y=hm.ys, z=hm.z.T, smooth=True,
-                                                computeNormals=False)
-            self.view.addItem(self.surface)
-            # Materialets kanter
-            box = gl.GLBoxItem(size=__import__("PySide6.QtGui", fromlist=["QVector3D"]).QVector3D(
-                s.width, s.height, s.thickness), color=(220, 190, 140, 120))
-            box.translate(0, 0, -s.thickness)
-            self.view.addItem(box)
-            self.static_items.append(box)
+            floor = -s.thickness - 0.05
+            items = simgl.table(s.width, s.height, floor, dark,
+                                max(15.0, 0.25 * max(s.width, s.height)))
+            items.append(simgl.shadow(s.width, s.height, floor + 0.04, 0.6 * s.thickness + 2))
             # Spännjärnen (hinder) som orange klossar på materialet
-            for c in (getattr(self, "clamps", None) or []) if not self.flip else []:
-                item = gl.GLMeshItem(meshdata=_box_mesh(c["x"], c["y"], 0.0, c["w"], c["h"],
-                                                        c["z"]),
-                                     color=(1.0, 0.55, 0.15, 0.85), smooth=False,
-                                     shader="shaded")
-                self.view.addItem(item)
-                self.static_items.append(item)
+            for c in (getattr(self, "clamps", None) or []):
+                md = _box_mesh(c["x"], c["y"], 0.0, c["w"], c["h"], c["z"])
+                items.append(gl.GLMeshItem(meshdata=md, color=(*simgl.PAINT.top, 1.0),
+                                           smooth=False, shader=simgl.PAINT.shader()))
+        for it in items:
+            self.view.addItem(it)
+            self.static_items.append(it)
         # Verktyget
         self.tool_item = gl.GLMeshItem(meshdata=gl.MeshData.cylinder(rows=1, cols=24,
                                        radius=[1.5, 1.5], length=25),
-                                       color=(0.8, 0.82, 0.86, 0.9), smooth=True, shader="shaded")
+                                       color=(0.8, 0.82, 0.86, 1.0), smooth=True,
+                                       shader=simgl.STEEL.shader())
         self.view.addItem(self.tool_item)
-        self.collision_item = gl.GLScatterPlotItem(pos=np.zeros((0, 3)), color=(1, 0.2, 0.1, 1),
-                                                   size=10)
+        self.collision_item = self._dots((1, 0.2, 0.1, 1), 10)
         self.view.addItem(self.collision_item)
         # Inskärning i modellen (rosa) och skaft/spännhylsa i material (orange)
-        self.gouge_item = gl.GLScatterPlotItem(pos=np.zeros((0, 3)),
-                                               color=(*GOUGE, 1.0), size=9)
+        self.gouge_item = self._dots((*GOUGE, 1.0), 9)
         self.view.addItem(self.gouge_item)
-        self.holder_item = gl.GLScatterPlotItem(pos=np.zeros((0, 3)), color=(1.0, 0.62, 0.1, 1),
-                                                size=11)
+        self.holder_item = self._dots((1.0, 0.62, 0.1, 1), 11)
         self.view.addItem(self.holder_item)
         # Maskinens verkliga läge (när programmet skickar till maskinen)
-        self.machine_item = gl.GLScatterPlotItem(pos=np.zeros((0, 3)), color=(0.1, 0.9, 0.2, 1),
-                                                 size=16)
+        self.machine_item = self._dots((0.1, 0.9, 0.2, 1), 16)
         self.view.addItem(self.machine_item)
         self.static_items.append(self.machine_item)
         key = (s.width, s.height, s.thickness, self.rotary, self.flip)
@@ -306,6 +327,12 @@ class SimulationView(QWidget):
                                             elevation=40, azimuth=-70)
             self._stock_key = key
 
+    @staticmethod
+    def _dots(color, size):
+        """Prickar för varningar och maskinens läge, i sin riktiga färg."""
+        return gl.GLScatterPlotItem(pos=np.zeros((0, 3)), color=color, size=size,
+                                    glOptions="translucent")
+
     def show_machine(self, x: float, y: float, z: float):
         """Visa maskinens verkliga läge (materialets koordinater) som en grön prick
         och placera fräsen där."""
@@ -320,12 +347,76 @@ class SimulationView(QWidget):
             self.info.setText(f"Maskinen: X {x:.2f}  Y {y:.2f}  Z {z:.2f} (materialets koordinater)")
 
     # ------------------------------------------------------------- uppspelning
+    # ------------------------------------------------------------- laddning
+    @property
+    def loading(self) -> bool:
+        """Räknas resultatet fram just nu?"""
+        return self._goal is not None
+
+    def _go_to(self, target: int):
+        """Gå till ett steg. I bakgrundsläge visas bilden medan den räknas fram."""
+        target = max(0, min(target, len(self.steps)))
+        self._stop_loading()
+        if not self.background:
+            self._advance_to(target)
+            self._arrived()
+            return
+        if target < self.pos:
+            self._restore(target)
+        self._goal = target
+        self._load_from = self.pos
+        self._drawn = 0.0
+        self._load_slice()
+
+    def _stop_loading(self):
+        self._goal = None
+        if self.view is not None:
+            self.load_timer.stop()
+            self.load_bar.setVisible(False)
+
+    def _load_slice(self):
+        if self._goal is None:
+            self._stop_loading()
+            return
+        t0 = time.perf_counter()
+        while self.pos < self._goal and time.perf_counter() - t0 < SLICE:
+            self._advance_to(min(self.pos + LOAD_CHUNK, self._goal))
+        now = time.perf_counter()
+        self._work += now - t0
+        if self.pos >= self._goal:
+            self._stop_loading()
+            self._arrived()
+            return
+        self.load_timer.start()
+        if self._drawn == 0.0:
+            self._drawn, self._work = now, 0.0
+            if self._load_from == 0:                 # nytt jobb: visa materialet direkt
+                self._draw_loading()
+        elif self._work > max(0.1, 3 * (now - self._drawn - self._work)):
+            self._draw_loading()                     # högst en fjärdedel av tiden går åt att rita
+
+    def _draw_loading(self):
+        self._drawn, self._work = time.perf_counter(), 0.0
+        span = max(self._goal - self._load_from, 1)
+        self.load_bar.setValue(int(1000 * (self.pos - self._load_from) / span))
+        self.load_bar.setVisible(True)
+        self.sim_time = self.ends[self.pos - 1] if self.pos else 0.0
+        self._angle = 90.0 * self._cur_side()
+        self._refresh(update_slider=not self.slider.isSliderDown())
+
+    def _arrived(self):
+        self.sim_time = self.ends[self.pos - 1] if self.pos and self.ends else 0.0
+        self._angle = 90.0 * self._cur_side()
+        self._refresh(update_slider=not self.slider.isSliderDown())
+
     def toggle_play(self):
+        first = self._goal == len(self.steps)        # laddar än: spela från början
+        self._stop_loading()
         if self.playing:
             self.stop()
             self._refresh()
         else:
-            if self.pos >= len(self.steps):
+            if self.pos >= len(self.steps) or first:
                 self.seek(0)
             self.playing = True
             self.btn_play.setText("⏸ Paus")
@@ -358,10 +449,8 @@ class SimulationView(QWidget):
             deadline = now + 0.02
             target = self.pos
             while target < limit and time.perf_counter() < deadline:
-                self.hm.apply(self.steps[target])
-                target += 1
-                self._maybe_snapshot(target)
-            self.pos = target
+                target = min(target + 32, limit)
+                self._advance_to(target)
             self.sim_time = self.ends[self.pos - 1] if self.pos else 0.0
         else:
             self.sim_time += dt * speed
@@ -391,24 +480,21 @@ class SimulationView(QWidget):
     def seek(self, target: int):
         self.stop()
         self._partial = None
-        self._advance_to(target)
-        self.sim_time = self.ends[self.pos - 1] if self.pos and self.ends else 0.0
-        self._angle = 90.0 * self._cur_side()
-        self._refresh()
+        self._go_to(target)
 
     def _slider_moved(self, v):
         self._partial = None
         if self.playing:
             self.stop()
-        self._advance_to(v)
-        self.sim_time = self.ends[self.pos - 1] if self.pos and self.ends else 0.0
-        self._angle = 90.0 * self._cur_side()
         if self.rotary:
             self._coarse = True               # mjukare dragning; full upplösning strax efter
             self._fine_timer.start()
-        self._refresh(update_slider=False)
+        self._go_to(v)
 
     def _fine_refresh(self):
+        if self.loading:
+            self._fine_timer.start()          # vänta tills den räknat klart
+            return
         self._coarse = False
         if not self.playing:
             self._refresh(update_slider=False)
@@ -474,43 +560,43 @@ class SimulationView(QWidget):
         if n % getattr(self, "snap_every", SNAPSHOT_EVERY) == 0 and n not in self.snapshots:
             self.snapshots[n] = self.hm.copy_state()
 
+    def _restore(self, target: int):
+        """Bakåt: hoppa till närmaste sparade läge före ``target``."""
+        base = max(k for k in self.snapshots if k <= target)
+        self.hm.set_state(self.snapshots[base])
+        self.pos = base
+
     def _advance_to(self, target: int):
         target = max(0, min(target, len(self.steps)))
         if target < self.pos:
-            # Bakåt: hoppa till närmaste sparade läge före och räkna fram
-            base = max(k for k in self.snapshots if k <= target)
-            self.hm.set_state(self.snapshots[base])
-            self.pos = base
+            self._restore(target)
+        every = getattr(self, "snap_every", SNAPSHOT_EVERY)
         while self.pos < target:
-            self.hm.apply(self.steps[self.pos])
-            self.pos += 1
+            stop = min(target, (self.pos // every + 1) * every)
+            self.hm.advance(self.packed, self.pos, stop)
+            self.pos = stop
             self._maybe_snapshot(self.pos)
 
     # ------------------------------------------------------------- ritning
     def _colors(self, z=None):
+        """Ytans färger (X, Y, 4). Genomfräst får alfa 0: där syns bordet."""
         hm = self.hm
         z = hm.z if z is None else z
         zt = np.asarray(z.T, dtype=np.float32)            # samma ordning som ytan (x, y)
-        d = np.clip(-zt / max(hm.stock.thickness, 1e-6), 0, 1)
-        shade_k = 1.0 - 0.45 * d                           # djupare = mörkare
-        out = np.empty(zt.shape + (4,), np.float32)
-        out[..., 3] = 1.0
-        shade = surface_shade(zt, hm.stock.width / zt.shape[0], hm.stock.height / zt.shape[1])
+        dx, dy = hm.stock.width / zt.shape[0], hm.stock.height / zt.shape[1]
+        out = np.ones(zt.shape + (4,), np.float32)
         # Mindre än 0,02 mm under ovansidan räknas som orört (fräsen strök bara över)
-        top = zt > -0.02
+        out[..., :3] = np.where((zt > -0.02)[..., None], np.float32(self.look.top),
+                                np.float32(self.look.cut))
+        cmp = self._compare_colors(z)
+        if cmp is not None:
+            out[..., :3] = np.where(cmp[1][..., None], cmp[0], out[..., :3])
+        out[..., :3] *= simgl.hollow_shade(zt, dx, dy)[..., None]
         through = zt <= hm.bottom + 1e-4
         if through.any():
-            # Väggens nedersta rad får träfärg, annars smetas den mörka färgen
-            # upp längs hela väggen i genomskurna hål
+            # Väggens nedersta rad räknas som material, annars får väggen hål
             from scipy.ndimage import binary_erosion
-            through = binary_erosion(through, iterations=1, border_value=1)
-        cmp = self._compare_colors(z)
-        for c in range(3):
-            v = np.where(top, WOOD_TOP[c], WOOD_CUT[c] * shade_k)
-            v = np.where(through, THROUGH[c], v)
-            if cmp is not None:
-                v = np.where(cmp[1], cmp[0][..., c], v)
-            np.clip(v * shade, 0, 1, out=out[..., c])
+            out[..., 3] = ~binary_erosion(through, iterations=1, border_value=1)
         return out
 
     def _comparing(self, z=None) -> bool:
@@ -531,7 +617,7 @@ class SimulationView(QWidget):
         f = np.clip((np.nan_to_num(left) - LEFT_MIN) / (2.0 - LEFT_MIN), 0, 1)[..., None]
         col = LEFT_THIN * (1 - f) + LEFT_THICK * f
         col = np.where(gouge[..., None], GOUGE, col)
-        return col, has | gouge
+        return col.astype(np.float32), has | gouge
 
     def _update_legend(self):
         if not self._comparing():
@@ -550,7 +636,7 @@ class SimulationView(QWidget):
             return f"<span style='color: rgb({r},{g},{b})'>■</span>"
         txt = tr(f"Kvar ovanför modellen: störst {most:.2f} mm, {share:.0f} % av ytan har mer "
                  f"än {LEFT_MIN:g} mm kvar.")
-        self.legend.setText(f"{box(WOOD_CUT)} {tr('färdigt')}  {box(LEFT_THIN)} "
+        self.legend.setText(f"{box(self.look.cut)} {tr('färdigt')}  {box(LEFT_THIN)} "
                             f"{tr('lite kvar')}  {box(LEFT_THICK)} {tr('2 mm eller mer')}  "
                             f"{box(GOUGE)} {tr('inskuret i modellen')}   {txt}")
         self.legend.setVisible(True)
@@ -565,7 +651,7 @@ class SimulationView(QWidget):
             self._refresh_bar(update_slider)
             return
         k = 1
-        if self.playing:
+        if self.playing or self.loading:
             k = max(1, int(math.ceil(math.sqrt(hm.z.size / PLAY_CELLS))))
         if k > 1:
             ny, nx = (hm.ny // k) * k, (hm.nx // k) * k
@@ -574,12 +660,13 @@ class SimulationView(QWidget):
             ys = hm.ys[:ny].reshape(-1, k).mean(axis=1)
         else:
             z, xs, ys = hm.z, hm.xs, hm.ys
-        colors = self._colors(z).reshape(-1, 4)
-        if k != self._disp_k:
-            self.surface.setData(x=xs, y=ys, z=z.T, colors=colors)
-            self._disp_k = k
-        else:
-            self.surface.setData(z=z.T, colors=colors)
+        if self._block is None or self._block.shape != (len(xs), len(ys)):
+            st = hm.stock
+            self._block = simgl.BlockMesh(xs, ys, st.width, st.height, hm.bottom)
+        zt = z.T
+        normals = simgl.surface_normals(zt, hm.stock.width / len(xs), hm.stock.height / len(ys))
+        self.surface.setMeshData(meshdata=self._block.data(zt, normals, self._colors(z),
+                                                           self.look.top))
         # Verktygets läge
         if self.steps:
             if self._partial is not None:
@@ -598,7 +685,10 @@ class SimulationView(QWidget):
         else:
             self.tool_item.setVisible(False)
             op_text = "Inga verktygsbanor"
+        from ..i18n import tr
         total = self.ends[-1] if self.ends else 0.0
+        if self.loading:
+            op_text = tr("Räknar fram resultatet …")
         self.info.setText(f"{fmt(self.sim_time)} / {fmt(total)}   {op_text}")
         if update_slider:
             self.slider.blockSignals(True)
@@ -649,6 +739,7 @@ class SimulationView(QWidget):
             lines.append(tr(f"⚠ Fräsen skär in i modellen i {self._op_name(k)}, som mest "
                             f"{g.worst:.2f} mm (rosa prickar)."))
         self.warn.setText("\n".join(lines))
+        self.warn.setVisible(bool(lines))
         self._update_legend()
 
     def _op_name(self, k: int) -> str:
@@ -674,9 +765,9 @@ class SimulationView(QWidget):
         """Runt om: hela stången i 3D, vriden som den ligger i den vy som fräses."""
         hm = self.hm
         step = 1
-        if self.playing or self._coarse:
-            step = max(1, int(math.ceil((hm.vox.size / PLAY_VOXELS) ** (1 / 3))))
-        if step == 1 and not self.playing and hm.drop_loose():
+        if self.playing or self._coarse or self.loading:
+            step = max(1, int(math.ceil((hm.fill.size / PLAY_VOXELS) ** (1 / 3))))
+        if step == 1 and not self.playing and not self.loading and hm.drop_loose():
             self._mesh_key = None             # lösa bitar föll bort: rita om
         key = (self.pos, self._partial[:3] if self._partial else None, step)
         now = time.perf_counter()
@@ -684,11 +775,8 @@ class SimulationView(QWidget):
         # ändå varje bild). Bara de bitar av stången som ändrats räknas om.
         if key != self._mesh_key and (not self.playing or self._mesh_key is None
                                       or now - self._mesh_time >= MESH_INTERVAL):
-            verts, faces, colors, normals = hm.mesh(step=step, smooth=0.6 if step == 1 else 0.5,
-                                                    normals=True)
-            md = gl.MeshData(vertexes=verts, faces=faces, vertexColors=colors)
-            md._vertexNormals = normals       # färdiga normaler (pyqtgraph räknar dem långsamt)
-            self.surface.setMeshData(meshdata=md)
+            verts, faces, colors, normals = hm.mesh(step=step, smooth=0.5, normals=True)
+            self.surface.setMeshData(meshdata=simgl.mesh_data(verts, faces, normals, colors))
             self._mesh_key = key
             self._mesh_time = now
         follow = self.follow.isChecked()
@@ -727,16 +815,16 @@ class SimulationView(QWidget):
         else:
             self.tool_item.setVisible(False)
             op_text = "Inga verktygsbanor"
+        from ..i18n import tr
         total = self.ends[-1] if self.ends else 0.0
+        if self.loading:
+            op_text = tr("Räknar fram resultatet …")
         self.info.setText(f"{fmt(self.sim_time)} / {fmt(total)}   {op_text}")
         if update_slider:
             self.slider.blockSignals(True)
             self.slider.setValue(self.pos)
             self.slider.blockSignals(False)
         self._show_collisions()
-
-
-LIGHT = np.array([0.45, -0.55, 0.70]) / np.linalg.norm([0.45, -0.55, 0.70])
 
 
 def _block_mean(z: np.ndarray, k: int) -> np.ndarray:
@@ -749,24 +837,6 @@ def _block_mean(z: np.ndarray, k: int) -> np.ndarray:
     return z.reshape(ny // k, k, nx // k, k).mean(axis=(1, 3), dtype=np.float64).astype(z.dtype)
 
 
-def surface_shade(zt: np.ndarray, dx: float, dy: float, sigma: float = 1.2) -> np.ndarray:
-    """Ljus från ytans lutning (snett framifrån höger), som en riktig yta.
-
-    Höjdkartan är ett rutnät, så en rund vägg blir en trappa av små raka bitar.
-    Räknas ljuset direkt på trappan blir väggen randig och där trappan har
-    långa raka steg (överst, nederst och på sidorna av ett hål) ser hålet
-    platt ut. Lutningen räknas därför på en lätt utjämnad höjd (ca en ruta),
-    och normalen normeras så att lodräta väggar får ljus efter vilket håll de
-    vetter åt."""
-    from scipy.ndimage import gaussian_filter
-    zs = gaussian_filter(zt, sigma, mode="nearest") if sigma > 0 else zt
-    gx, gy = np.gradient(zs, dx, dy)
-    nz = 1.0 / np.sqrt(1.0 + gx * gx + gy * gy)
-    lam = (-gx * LIGHT[0] - gy * LIGHT[1] + LIGHT[2]) * nz
-    flat = LIGHT[2]
-    return np.clip(0.55 + 0.45 * np.maximum(lam, 0.0) / flat, 0.45, 1.15).astype(np.float32)
-
-
 def tool_mesh(tool, length: float | None = None, cols: int = 32):
     """Verktygets form som en rotationskropp: skär (plan, kula eller V-spets),
     skaft ovanför skärlängden och en spännhylsa överst."""
@@ -774,34 +844,51 @@ def tool_mesh(tool, length: float | None = None, cols: int = 32):
     rs = tool.shank_d() / 2
     fl = tool.flute_len()
     so = tool.stickout_len()
-    if tool.type == "vbit":
-        tip = max(tool.tip / 2, 0.0)
-        h = min(tool.cone_height(), fl)
-        prof = [(0.0, tip), (h, r), (fl, r)]
-    elif tool.type == "ball":
-        prof = [(r - r * math.cos(a), r * math.sin(a))
-                for a in np.linspace(0, math.pi / 2, 9)] + [(fl, r)]
-    else:
-        prof = [(0.0, r), (fl, r)]
-    if abs(rs - r) > 1e-3:
-        prof.append((fl, rs))
-    prof.append((so, rs))
     from ..tools import holder_radius
     cr = holder_radius(tool)
     hl = tool.holder_len() if hasattr(tool, "holder_len") else 14.0
-    prof += [(so, cr * 0.8), (so + min(2.0, hl / 3), cr), (so + hl, cr), (so + hl, 0.0)]
-    prof = [(0.0, 0.0)] + prof
+    # Delar som (z, radie)-linjer. Mellan delarna blir det en skarp kant.
+    if tool.type == "vbit":
+        tip = max(tool.tip / 2, 0.0)
+        h = min(tool.cone_height(), fl)
+        cut = [[(0.0, 0.0), (0.0, tip)], [(0.0, tip), (h, r)], [(h, r), (fl, r)]]
+    elif tool.type == "ball":
+        cut = [[(r - r * math.cos(a), r * math.sin(a))
+                for a in np.linspace(0, math.pi / 2, 9)] + [(max(fl, r), r)]]
+    else:
+        cut = [[(0.0, 0.0), (0.0, r)], [(0.0, r), (fl, r)]]
+    top = so + hl
+    lip = min(2.0, hl / 3)
+    rest = [([(fl, r), (fl, rs)], SHANK), ([(fl, rs), (so, rs)], SHANK),
+            ([(so, 0.0), (so, cr * 0.8)], NUT), ([(so, cr * 0.8), (so + lip, cr)], NUT),
+            ([(so + lip, cr), (top, cr)], NUT), ([(top, cr), (top, 0.0)], NUT)]
     ang = np.linspace(0, 2 * math.pi, cols, endpoint=False)
-    verts = []
-    for z, rr in prof:
-        verts += [(rr * math.cos(a), rr * math.sin(a), z) for a in ang]
-    faces = []
-    for i in range(len(prof) - 1):
-        for j in range(cols):
-            a, b = i * cols + j, i * cols + (j + 1) % cols
-            c, d = a + cols, b + cols
-            faces += [(a, b, d), (a, d, c)]
-    return safe_mesh(np.array(verts, float), np.array(faces, int))
+    V, F, C = [], [], []
+    base = 0
+    for line, color in [(p, None) for p in cut] + rest:
+        pts = [line[0]]
+        for p, q in zip(line, line[1:]):
+            # Skäret delas i korta ringar, så att spåren kan snurra runt det
+            n = max(1, int(math.ceil((q[0] - p[0]) / (0.25 * r)))) if color is None else 1
+            pts += [(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)
+                    for i in range(1, n + 1)]
+        z = np.repeat([p[0] for p in pts], cols)
+        rad = np.repeat([p[1] for p in pts], cols)
+        a = np.tile(ang, len(pts))
+        V.append(np.column_stack([rad * np.cos(a), rad * np.sin(a), z]))
+        if color is None:
+            # Spånspåren som mörka band runt skäret (30 graders stigning)
+            wave = 0.5 + 0.5 * np.sin(max(tool.flutes, 1) * (a - z / max(r, 1e-6) * 0.58))
+            C.append(FLUTE * (0.45 + 0.55 * wave[:, None] ** 0.6))
+        else:
+            C.append(np.tile(color, (len(z), 1)))
+        i, j = np.meshgrid(np.arange(len(pts) - 1), np.arange(cols), indexing="ij")
+        p = (base + i * cols + j).ravel()
+        q = (base + i * cols + (j + 1) % cols).ravel()
+        F += [np.column_stack([p, q, q + cols]), np.column_stack([p, q + cols, p + cols])]
+        base += len(z)
+    colors = np.column_stack([np.concatenate(C), np.ones(base)])
+    return safe_mesh(np.concatenate(V), np.concatenate(F), colors)
 
 
 def clean_mesh(verts: np.ndarray, faces: np.ndarray, eps: float = 1e-12):
@@ -827,11 +914,13 @@ def clean_mesh(verts: np.ndarray, faces: np.ndarray, eps: float = 1e-12):
     return verts, faces, vn.astype(np.float32)
 
 
-def safe_mesh(verts, faces):
+def safe_mesh(verts, faces, colors=None):
     """MeshData utan trianglar utan yta och med färdiga normaler, så att
     pyqtgraph inte delar med noll (RuntimeWarning: invalid value)."""
     import pyqtgraph.opengl as gl
     v, f, n = clean_mesh(verts, faces)
     md = gl.MeshData(vertexes=v, faces=f)
     md._vertexNormals = n
+    if colors is not None:
+        md.setVertexColors(np.asarray(colors, np.float32))
     return md

@@ -102,6 +102,8 @@ class HeightMap:
         # Rutornas mittpunkter
         self.xs = (np.arange(self.nx) + 0.5) * stock.width / self.nx
         self.ys = (np.arange(self.ny) + 0.5) * stock.height / self.ny
+        self.dx = stock.width / self.nx
+        self.dy = stock.height / self.ny
         self.bottom = -stock.thickness
         self.z = np.zeros((self.ny, self.nx), dtype=np.float32)
         self.collisions: list[tuple[float, float, float]] = []
@@ -205,6 +207,10 @@ class HeightMap:
         i0, i1, j0, j1 = self._window(s.x0, s.y0, s.x1, s.y1, reach)
         if i0 >= i1 or j0 >= j1:
             return
+        win = self.z[j0:j1, i0:i1]
+        # Inget material så högt i närheten: klart (det vanligaste)
+        if float(win.max()) <= zmin + (so if rs <= r + 1e-6 else min(fl, so)) + HOLDER_TOL:
+            return
         X, Y = np.meshgrid(self.xs[i0:i1], self.ys[j0:j1])
         ax, ay = s.x1 - s.x0, s.y1 - s.y0
         L2 = ax * ax + ay * ay
@@ -215,7 +221,6 @@ class HeightMap:
             t = np.zeros_like(X)
             zc = np.full_like(X, min(s.z0, s.z1))
         d = np.hypot(X - (s.x0 + t * ax), Y - (s.y0 + t * ay))
-        win = self.z[j0:j1, i0:i1]
         cell = max(self.stock.width / self.nx, self.stock.height / self.ny)
         # Skaftet: bara där det är bredare än det fräsen redan skär (minus en
         # halv ruta, så att väggen precis vid skäret inte räknas)
@@ -267,10 +272,15 @@ class HeightMap:
             self._note(self.clamp_hits, self.clamp_marks, s.op_index, rr - d,
                        pt.x, pt.y, c["z"], f"{what}|{k}")
 
-    def apply(self, s: Step) -> None:
+    def advance(self, packed, a: int, b: int) -> None:
+        """Kör stegen a … b (``simfast.Packed``), många åt gången."""
+        from .simfast import advance
+        advance(self, packed, a, b)
+
+    def apply(self, s: Step, clamps: bool = True, holder: bool = True) -> None:
         tool = s.tool
         r = tool.diameter / 2
-        if self.clamps:
+        if self.clamps and clamps:
             self._check_clamps(s)
         if min(s.z0, s.z1) >= 0 and s.kind != RAPID:
             return  # ovanför materialet
@@ -312,7 +322,7 @@ class HeightMap:
         cut = zc + prof
         cut = np.maximum(cut, self.bottom)
         win = self.z[j0:j1, i0:i1]
-        if s.kind != RAPID:
+        if s.kind != RAPID and holder:
             self._check_holder(s, r)
         if s.kind == RAPID:
             hit = inside & (cut < win - 0.05)
@@ -373,6 +383,13 @@ def vertex_normals(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
     return (n / np.maximum(ln, 1e-12)).astype(np.float32)
 
 
+class _Size:
+    """Ungefär hur mycket minne ett sparat läge tar (för gränsen i simuleringsvyn)."""
+
+    def __init__(self, nbytes: int):
+        self.nbytes = nbytes
+
+
 class BarSim:
     """Simulering i 3D med små kuber (voxlar): Runt om (3+1) och tvåsidig fräsning.
 
@@ -389,7 +406,15 @@ class BarSim:
 
     Fräsrörelserna är i den vyns materialkoordinater (Y från 0, Z = 0 överst),
     som i höjdkartan. Snabbförflyttningar genom kvarvarande material räknas
-    som krockar (även om materialet sitter kvar från en annan vy)."""
+    som krockar (även om materialet sitter kvar från en annan vy).
+
+    Fräsningen görs först på en höjdkarta per vy (``_maps``), ``SUB`` gånger
+    finare än kuberna i sidled, och förs över till kuberna när de behövs
+    (``flush``). Det är mycket snabbare än att fräsa i kuberna direkt. Kartan
+    säger också hur stor del av varje kub som är kvar (``fill``, 0–255). Ytan
+    ritas efter den och blir slät i stället för trappstegsformad."""
+
+    SUB = 3                       # udda: mitten av kuben är en av kartans rutor
 
     def __init__(self, stock: Stock, resolution: float | None = None, flip: str | None = None):
         self.stock = stock
@@ -401,13 +426,21 @@ class BarSim:
         self.dx = stock.width / self.nx
         self.dy = stock.height / self.ny
         self.dz = stock.thickness / self.nz
-        self.vox = np.ones((self.nx, self.ny, self.nz), dtype=bool)
+        self._vox = np.ones((self.nx, self.ny, self.nz), dtype=bool)
+        self.fill = np.full(self._vox.shape, 255, np.uint8)
+        self._maps: dict[int, np.ndarray] = {}      # vy -> höjdkarta [Y, X] (fin)
+        self._shared: set[int] = set()              # kartor som ett sparat läge delar
+        self._tops: dict[int, np.ndarray] = {}      # vy -> materialets ovansida när vyn började
+        self._dirty: tuple | None = None            # område i vyns karta som inte förts över
+        self._loose = None                          # packade kuber som fallit bort
         # Krockar i stångens koordinater (som i vy 1)
         self.collisions: list[tuple[float, float, float]] = []
         # När varje X-kolumn senast ändrades: ytan räknas bara om där något hänt
         self._clock = 1
         self._colver = np.ones(self.nx, np.int64)
         self._slabs: dict = {}
+        # Färg på orörd och fräst yta (simuleringsvyn sätter materialets)
+        self.colors = (0.87, 0.73, 0.52), (0.78, 0.60, 0.38)
         # Lösa bitar (som inte längre sitter ihop med stångens ändar) faller bort.
         # Bara vid Runt om: där hålls stången i ändarna.
         self.drop_loose_pieces = flip is None
@@ -421,8 +454,26 @@ class BarSim:
         self._clock += 1
         self._colver[i0:self.nx if i1 is None else i1] = self._clock
 
+    @property
+    def vox(self) -> np.ndarray:
+        self.flush()
+        return self._vox
+
+    @vox.setter
+    def vox(self, v: np.ndarray):
+        self._dirty = None
+        self._vox = v
+        self.fill = np.where(v, 255, 0).astype(np.uint8)
+        self._touch()
+
     def reset(self):
-        self.vox[:] = True
+        self._dirty = None
+        self._maps.clear()
+        self._shared.clear()
+        self._tops.clear()
+        self._loose = None
+        self._vox[:] = True
+        self.fill[:] = 255
         self.collisions.clear()
         self._side = 0
         self.loose_removed = 0.0
@@ -432,6 +483,7 @@ class BarSim:
         """Ta bort lösa bitar: material som inte längre sitter ihop med någon av
         stångens ändar (där den är fastspänd). I verkligheten faller de bort när
         fräsen skär loss dem, eller när stången vrids. Returnerar antal kuber."""
+        self.flush()
         if not self.drop_loose_pieces or self._dropped_at == self._clock:
             return 0
         self._dropped_at = self._clock
@@ -447,7 +499,10 @@ class BarSim:
         loose = (lab > 0) & ~np.isin(lab, held)
         cnt = int(loose.sum())
         if cnt:
-            self.vox[loose] = False
+            self._vox[loose] = False
+            self.fill[loose] = 0
+            old = 0 if self._loose is None else self._loose
+            self._loose = np.packbits(loose, axis=None) | old
             cols = np.flatnonzero(loose.any(axis=(1, 2)))
             self._touch(int(cols[0]), int(cols[-1]) + 1)
             self._dropped_at = self._clock
@@ -455,17 +510,29 @@ class BarSim:
         return cnt
 
     def copy_state(self):
-        return np.packbits(self.vox, axis=None), list(self.collisions), self._side
+        """Läget nu. Kartorna kopieras först när de ändras nästa gång."""
+        self._shared = set(self._maps)
+        nbytes = _Size(self.nx * self.ny * self.SUB ** 2 * 4)       # en karta per läge
+        return (nbytes, dict(self._maps), list(self.collisions), self._side, self._loose,
+                self.loose_removed)
 
     def set_state(self, state):
-        n = self.vox.size
-        new = np.unpackbits(state[0], count=n).astype(bool).reshape(self.vox.shape)
-        changed = np.flatnonzero((new != self.vox).any(axis=(1, 2)))
-        if len(changed):
-            self._touch(int(changed[0]), int(changed[-1]) + 1)
-        self.vox = new
-        self.collisions = list(state[1])
-        self._side = state[2] if len(state) > 2 else 0
+        _, maps, col, self._side, self._loose, self.loose_removed = state
+        self._dirty = None
+        self._maps = dict(maps)
+        self._shared = set(maps)
+        self._tops.clear()
+        old = self._vox
+        self._vox = np.ones_like(old)
+        self.fill = np.full(old.shape, 255, np.uint8)
+        for k, H in self._maps.items():
+            self._carve(k, H, (0, H.shape[1], 0, H.shape[0]))
+        if self._loose is not None:
+            gone = np.unpackbits(self._loose, count=old.size).astype(bool).reshape(old.shape)
+            self._vox[gone] = False
+            self.fill[gone] = 0
+        self._touch()
+        self.collisions = list(col)
 
     def removed_volume(self) -> float:
         return float((~self.vox).sum() * self.dx * self.dy * self.dz)
@@ -476,11 +543,15 @@ class BarSim:
 
     def side_view(self, k: int):
         """Kuberna så som stången ligger i vy k: (array, dy, dz, höjd i Y, tjocklek)."""
+        self.flush()
+        return self._view(self._vox, k)
+
+    def _view(self, arr: np.ndarray, k: int):
         k %= 4
         if self._x_reversed(k):
             # Vänd höger-vänster (runt Y): X och Z byter håll
-            return self.vox[::-1, :, ::-1], self.dy, self.dz, self.stock.height, self.stock.thickness
-        v = np.rot90(self.vox, k, axes=(1, 2))
+            return arr[::-1, :, ::-1], self.dy, self.dz, self.stock.height, self.stock.thickness
+        v = np.rot90(arr, k, axes=(1, 2))
         if k % 2:
             return v, self.dz, self.dy, self.stock.thickness, self.stock.height
         return v, self.dy, self.dz, self.stock.height, self.stock.thickness
@@ -489,7 +560,7 @@ class BarSim:
         """En punkt i vy k:s materialkoordinater till stångens koordinater (vy 1)."""
         if self._x_reversed(k):
             return self.stock.width - x, y, -self.stock.thickness - z
-        _, _, _, hk, tk = self.side_view(k)
+        hk, tk = self._view(self._vox, k)[3:]
         yc, zc = y - hk / 2, z + tk / 2          # från stångens mittlinje
         for _ in range(k % 4):                   # vrid tillbaka: (y, z) -> (z, -y)
             yc, zc = zc, -yc
@@ -505,31 +576,105 @@ class BarSim:
 
     # ---------------------------------------------------------------- fräsning
     def apply(self, s: Step) -> None:
-        k = getattr(s, "side", 0) % 4
-        if k != self._side:
-            # Stången lossas och vrids: det som skurits loss har fallit bort
-            self.drop_loose()
-            self._side = k
-        # Långa rörelser delas upp, så att rutan runt rörelsen inte blir hela stången
-        L = math.hypot(s.x1 - s.x0, s.y1 - s.y0)
-        n = int(L // 8.0) + 1
-        if n > 1:
-            from dataclasses import replace
-            for m in range(n):
-                f0, f1 = m / n, (m + 1) / n
-                self._apply(replace(s, x0=s.x0 + (s.x1 - s.x0) * f0, y0=s.y0 + (s.y1 - s.y0) * f0,
-                                    z0=s.z0 + (s.z1 - s.z0) * f0, x1=s.x0 + (s.x1 - s.x0) * f1,
-                                    y1=s.y0 + (s.y1 - s.y0) * f1, z1=s.z0 + (s.z1 - s.z0) * f1))
-        else:
-            self._apply(s)
+        from .simfast import Packed
+        self.advance(Packed([s]), 0, 1)
 
-    def _apply(self, s: Step) -> None:
+    def advance(self, packed, a: int, b: int) -> None:
+        """Kör stegen a … b (``simfast.Packed``), många åt gången."""
+        from .simfast import CHUNK, lower
+        steps = packed.steps
+        while a < b:
+            e = min(b, a + CHUNK, packed.group_end(a))
+            k = steps[a].side % 4
+            if k != self._side:
+                self.flush()                       # hör till vyn som var
+                # Stången lossas och vrids: det som skurits loss har fallit bort
+                self.drop_loose()
+                self._side = k
+            idx = np.arange(a, e)[~packed.skip[a:e]]
+            if len(idx):
+                H, dx, dy, tk = self._map(k)
+                tool = steps[a].tool
+                stops = idx[packed.rapid[idx]]
+                lo = 0
+                for stop in list(stops) + [None]:
+                    hi = len(idx) if stop is None else int(np.searchsorted(idx, stop))
+                    if hi > lo:
+                        area = lower(H, dx, dy, packed.p[idx[lo:hi]], tool, -tk)
+                        if area is not None:
+                            self._mark(area)
+                    if stop is not None:
+                        self._rapid(steps[stop], H)
+                    lo = hi + 1
+            a = e
+
+    def _map(self, k: int):
+        """Vyns höjdkarta (redo att ändras), rutornas storlek och tjockleken i vyn."""
+        v, dyk, _, _, tk = self._view(self._vox, k)
+        n = self.SUB
+        H = self._maps.get(k)
+        if H is None:
+            H = self._maps[k] = np.zeros((v.shape[1] * n, v.shape[0] * n), np.float32)
+        elif k in self._shared:
+            H = self._maps[k] = H.copy()
+        self._shared.discard(k)
+        return H, self.dx / n, dyk / n, tk
+
+    def _mark(self, area):
+        d = self._dirty
+        self._dirty = area if d is None else (min(d[0], area[0]), max(d[1], area[1]),
+                                              min(d[2], area[2]), max(d[3], area[3]))
+
+    def flush(self) -> None:
+        """För över det som frästs i höjdkartan till kuberna."""
+        area, self._dirty = self._dirty, None
+        if area is not None:
+            self._carve(self._side, self._maps[self._side], area)
+
+    def _carve(self, k: int, H: np.ndarray, area) -> None:
+        n = self.SUB
+        vox, _, dzk, _, tk = self._view(self._vox, k)
+        fill = self._view(self.fill, k)[0]
+        i0, i1 = area[0] // n, min(vox.shape[0], -(-area[1] // n))
+        j0, j1 = area[2] // n, min(vox.shape[1], -(-area[3] // n))
+        nz = vox.shape[2]
+        lev = (H[j0 * n:j1 * n, i0 * n:i1 * n] + tk) / np.float32(dzk)     # höjd i kuber
+        low = float(lev.min())
+        if low >= nz:
+            return
+        l0 = max(0, int(low - 1e-4))
+        # Kuber vars mitt ligger över skäret tas bort (mitten = kartans mittruta)
+        mid = lev[n // 2::n, n // 2::n].T
+        lc = np.floor(mid - 0.5 + 1e-5).astype(np.int32) + 1
+        sub = vox[i0:i1, j0:j1, l0:]
+        sub &= np.arange(l0, nz, dtype=np.int32) < lc[..., None]
+        # Hur stor del av varje kub som är kvar: medel av kartans rutor i kuben
+        lev = lev.reshape(j1 - j0, n, i1 - i0, n).transpose(2, 0, 1, 3).reshape(
+            i1 - i0, j1 - j0, n * n)
+        top = lev.max(axis=2)
+        # Bara kolumner där något hänt, i bitar som ryms i cachen
+        ii, jj = np.nonzero(lev.min(axis=2) < nz)
+        zl = np.arange(l0, nz, dtype=np.float32)
+        view = fill[i0:i1, j0:j1, l0:]
+        same = top - lev.min(axis=2) < 1e-6              # plan botten i kuben: en ruta räcker
+        for flat in (True, False):
+            pick = np.flatnonzero(same[ii, jj] == flat)
+            for a in range(0, len(pick), 2048):
+                p = pick[a:a + 2048]
+                c = lev[ii[p], jj[p], :1 if flat else None]
+                part = np.clip(c[:, None, :] - zl[None, :, None], 0, 1).mean(axis=2)
+                part = (part * 255 + 0.5).astype(np.uint8)
+                view[ii[p], jj[p]] = np.minimum(view[ii[p], jj[p]], part)
+        if self._x_reversed(k):
+            i0, i1 = self.nx - i1, self.nx - i0
+        self._touch(i0, i1)
+
+    def _rapid(self, s: Step, H: np.ndarray) -> None:
+        """Snabbförflyttning nere i materialet: krockar den?"""
+        k = s.side % 4
         tool = s.tool
         r = tool.diameter / 2
-        if min(s.z0, s.z1) >= 0 and s.kind != RAPID:
-            return
-        k = getattr(s, "side", 0) % 4
-        v, dyk, dzk, hk, tk = self.side_view(k)
+        v, dyk, dzk, hk, tk = self._view(self._vox, k)
         nx, ny, nz = v.shape
         i0 = max(0, int((min(s.x0, s.x1) - r) / self.dx))
         i1 = min(nx, int((max(s.x0, s.x1) + r) / self.dx) + 2)
@@ -539,9 +684,6 @@ class BarSim:
         l0 = max(0, int((min(s.z0, s.z1) + tk) / dzk))
         if i0 >= i1 or j0 >= j1 or l0 >= nz:
             return
-        sub = v[i0:i1, j0:j1, l0:]
-        if s.kind != RAPID and not sub.any():
-            return                                # redan bortfräst här
         xs = (np.arange(i0, i1) + 0.5) * self.dx
         ys = (np.arange(j0, j1) + 0.5) * dyk
         X, Y = np.meshgrid(xs, ys, indexing="ij")
@@ -558,25 +700,21 @@ class BarSim:
         if not inside.any():
             return
         cut = zc + _tool_profile(tool, d)
-        if s.kind == RAPID:
-            zl = (np.arange(l0, nz) + 0.5) * dzk - tk          # kubernas mitt i Z
-            hit = inside[..., None] & (zl[None, None, :] > cut[..., None] + 0.05) & sub
-            if hit.any():
-                a, b, c = np.argwhere(hit)[0]
-                self.collisions.append(self.to_bar(k, float(X[a, b]), float(Y[a, b]),
-                                                   float(zl[c])))
+        # Snabbt nej: ovansidan när vyn började och det som frästs sedan dess
+        top = self._tops.get(k)
+        if top is None:
+            top = self._tops[k] = self.top_height(k)
+        n = self.SUB
+        now = np.minimum(top[j0:j1, i0:i1],
+                         H[j0 * n + n // 2:j1 * n:n, i0 * n + n // 2:i1 * n:n]).T
+        if not (inside & (cut < now + dzk)).any():
             return
-        # Kuber vars mitt ligger över skäret tas bort: från index lc och uppåt i
-        # varje kolumn. Jämförelsen görs med heltal (snabbare än med flyttal i 3D).
-        lc = (np.floor((cut + tk) / dzk - 0.5 - l0) + 1).astype(np.int32)
-        lc = np.where(inside, np.clip(lc, 0, nz - l0), nz - l0)
-        remove = np.arange(nz - l0, dtype=np.int32)[None, None, :] >= lc[..., None]
-        if not (sub & remove).any():
-            return
-        sub &= ~remove
-        if self._x_reversed(k):
-            i0, i1 = nx - i1, nx - i0
-        self._touch(i0, i1)
+        sub = self.side_view(k)[0][i0:i1, j0:j1, l0:]
+        zl = (np.arange(l0, nz) + 0.5) * dzk - tk              # kubernas mitt i Z
+        hit = inside[..., None] & (zl[None, None, :] > cut[..., None] + 0.05) & sub
+        if hit.any():
+            a, b, c = np.argwhere(hit)[0]
+            self.collisions.append(self.to_bar(k, float(X[a, b]), float(Y[a, b]), float(zl[c])))
 
     # ---------------------------------------------------------------- yta
     def mesh(self, step: int = 1, smooth: float = 0.7, normals: bool = False):
@@ -586,9 +724,11 @@ class BarSim:
         i bitar längs X; bara de bitar där något har fräst bort sedan förra
         gången räknas om. Returnerar (hörn, trianglar, färger) och med ``normals``
         även normalerna per hörn."""
+        self.flush()
         nxc = self.nx // step
         if nxc < 1:
             step, nxc = 1, self.nx
+        self._hollow = None
         n_slabs = (nxc + 2 + MESH_SLAB - 1) // MESH_SLAB      # +2: kanten (pad) runt
         parts = []
         for si in range(n_slabs):
@@ -621,7 +761,7 @@ class BarSim:
         return out if normals else out[:3]
 
     def _coarse(self, c0: int, c1: int, step: int) -> np.ndarray:
-        """Kuberna i rutorna c0 … c1 (glesa rutor om step > 1) som flyttal,
+        """Hur fyllda rutorna c0 … c1 är (glesa rutor om step > 1), 0–1,
         med en ruta luft runt hela stången (index c = 0 är luften före X = 0)."""
         nxc = self.nx // step
         nyc, nzc = self.ny // step, self.nz // step
@@ -630,10 +770,12 @@ class BarSim:
         out = np.zeros((c1 - c0, nyc + 2, nzc + 2), np.float32)
         lo, hi = max(c0, 1), min(c1, nxc + 1)          # rutor med material
         if hi > lo:
-            v = self.vox[(lo - 1) * step:(hi - 1) * step, :nyc * step, :nzc * step]
+            v = self.fill[(lo - 1) * step:(hi - 1) * step, :nyc * step, :nzc * step]
             if step > 1:
-                v = v.reshape(hi - lo, step, nyc, step, nzc, step).mean(axis=(1, 3, 5))
+                v = v.reshape(hi - lo, step, nyc, step, nzc, step).mean(axis=(1, 3, 5),
+                                                                        dtype=np.float32)
             out[lo - c0:hi - c0, 1:-1, 1:-1] = v
+            out /= 255.0
         return out
 
     def _slab_mesh(self, a: int, b: int, step: int, smooth: float, nxc: int):
@@ -658,31 +800,45 @@ class BarSim:
             return empty
         verts = np.asarray(verts, dtype=np.float64)
         # Normaler från fältets lutning: samma på båda sidor om en skarv mellan bitar.
-        # Samma håll som pyqtgraph får från trianglarna nedan (dess ljus kommer
-        # snett nedifrån, så så här blir det som i 1.7).
+        # De pekar ut ur materialet, liksom trianglarna.
         idx = verts.copy()
         idx[:, 0] += a - lo
         grads = np.gradient(f)
         normals = np.stack([map_coordinates(gr, idx.T, order=1, mode="nearest")
                             for gr in grads], axis=1)
         d = np.array([self.dx, self.dy, self.dz]) * step
-        normals /= d                                    # rutor -> mm (olika storlek i X, Y, Z)
+        normals /= -d                                   # rutor -> mm (olika storlek i X, Y, Z)
         ln = np.linalg.norm(normals, axis=1, keepdims=True)
         normals = (normals / np.maximum(ln, 1e-12)).astype(np.float32)
         verts[:, 0] += a
         verts = (verts - 0.5) * d                      # rutans mitt -> mm (pad = 1 ruta)
         verts[:, 2] -= self.stock.thickness
-        # Ursprunglig yta (nära stångens sidor) ljus, fräst yta mörkare
+        # Ursprunglig yta (stångens sidor) ljus, fräst yta mörkare
         s = self.stock
-        tol = 1.5 * float(d.max())
-        orig = ((verts[:, 1] < tol) | (verts[:, 1] > s.height - tol)
-                | (verts[:, 2] > -tol) | (verts[:, 2] < -s.thickness + tol)
-                | (verts[:, 0] < tol) | (verts[:, 0] > s.width - tol))
-        colors = np.empty((len(verts), 4), np.float32)
-        colors[:] = (0.78, 0.60, 0.38, 1.0)
-        colors[orig] = (0.87, 0.73, 0.52, 1.0)
-        # Trianglarna vänds så att normalerna pekar ut ur materialet (rätt ljus)
-        return verts, np.asarray(faces, dtype=np.int64)[:, ::-1].copy(), colors, normals
+        tol = 0.25 * d
+        orig = ((verts[:, 1] < tol[1]) | (verts[:, 1] > s.height - tol[1])
+                | (verts[:, 2] > -tol[2]) | (verts[:, 2] < -s.thickness + tol[2])
+                | (verts[:, 0] < tol[0]) | (verts[:, 0] > s.width - tol[0]))
+        colors = np.ones((len(verts), 4), np.float32)
+        colors[:, :3] = np.where(orig[:, None], self.colors[0], self.colors[1])
+        colors[:, :3] *= self._hollow_shade(verts)[:, None]
+        return verts, np.asarray(faces, dtype=np.int64), colors, normals
+
+    def _hollow_shade(self, verts: np.ndarray) -> np.ndarray:
+        """Mörkare i fördjupningar: hur mycket material som finns runt varje hörn."""
+        from scipy.ndimage import gaussian_filter, map_coordinates
+        k = max(1, int(round(1.0 / max(self.dx, self.dy, self.dz))))        # rutor på ca 1 mm
+        if self._hollow is None:
+            n = [max(1, -(-m // k)) for m in self.fill.shape]
+            pad = [(0, a * k - m) for a, m in zip(n, self.fill.shape)]
+            f = np.pad(self.fill, pad).reshape(n[0], k, n[1], k, n[2], k)
+            f = f.mean(axis=(1, 3, 5), dtype=np.float32) / 255.0
+            self._hollow = gaussian_filter(np.pad(f, 3), 1.6)
+        size = np.array([self.dx, self.dy, self.dz]) * k
+        p = (verts + (0, 0, self.stock.thickness)) / size + 2.5             # 3 rutors kant
+        near = map_coordinates(self._hollow, p.T, order=1, mode="nearest")
+        # Plan yta: hälften material runt om. Inne i ett hörn eller en ficka: mer.
+        return np.clip(1.0 - 1.5 * (near - 0.52), 0.5, 1.0).astype(np.float32)
 
 
 def simulate(toolpaths: list[Toolpath], stock: Stock, rapid_rate: float = 1000.0,

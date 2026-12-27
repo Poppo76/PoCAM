@@ -217,7 +217,8 @@ class GcodeWindow(QDialog):
         self.stock = st
         self.tps = tps
         self.sim.set_data(st, tps, m.rapid_rate, reset_camera=True, accel=m.accel,
-                          limits=m.limits())
+                          limits=m.limits(), material=self.main.project.material,
+                          wait=False)
 
     # ------------------------------------------------------------ skicka/spara
     def jobs(self):

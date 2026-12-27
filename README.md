@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.7
+# POcam 2.8
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -120,6 +120,18 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.8 (snabbare och snyggare simulering):
+
+- **Laddar direkt.** Materialet visas på en gång och fräses fram medan du tittar, i stället
+  för att programmet står still. Du kan trycka Spela eller spola under tiden.
+- **Två till tio gånger snabbare uträkning.** Många rörelser räknas på en gång. Varningarna för krock,
+  skaft, spännhylsa och inskärning är desamma som förut.
+- **Slätare yta.** Runt om och tvåsidig fräsning visade förut runda former som små trappsteg.
+- **Rätt material.** Trä har ådring, aluminium och mässing blänker, plast är blank och på
+  kretskort syns glasfibern under kopparen. Egna material får sin egen färg.
+- **Ljus och skugga.** Fickor och hörn är mörkare, materialet är ett helt block på ett bord
+  och genomfrästa hål är riktiga hål. Fräsen har spår, skaft och spännhylsa i metall.
 
 Nytt i 2.7 (hela koden genomgången, över 30 rättningar):
 
