@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import math
+import sys
 
 import numpy as np
 from pathlib import Path
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QMenu, QToolButton, QFileDialog, QL
 
 from .. import __version__
 from ..i18n import tr
-from .. import crashlog
+from .. import autosave, crashlog
 from ..gcode import export
 from ..geometry import Drawing, load_drawing
 from ..project import (Operation, Project, PROFILE, POCKET, DRILL, OUTSIDE, ON, ROUGH3D,
@@ -34,6 +35,7 @@ from .icons import icon
 from .theme import css as theme_css
 from .view3d import ToolpathView3D
 from .stlclick import StlClickMixin
+from .nestdialog import NestMixin
 from .simview import SimulationView
 from .busy import busy
 from .. import jobs, progress
@@ -96,7 +98,7 @@ def fmt_time(seconds: float) -> str:
     return f"{h} h {m} min" if h else f"{m} min {s} s"
 
 
-class MainWindow(StlClickMixin, QMainWindow):
+class MainWindow(StlClickMixin, NestMixin, QMainWindow):
     def __init__(self):
         super().__init__()
         self.resize(1280, 800)
@@ -197,6 +199,12 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._undo_timer.setSingleShot(True)
         self._undo_timer.setInterval(400)
         self._undo_timer.timeout.connect(self._checkpoint)
+        # Automatisk sparning: högst en gång var tredje sekund medan man arbetar
+        self.autosave = autosave.AutoSave()
+        self._autosave_timer = QTimer(self)
+        self._autosave_timer.setSingleShot(True)
+        self._autosave_timer.setInterval(3000)
+        self._autosave_timer.timeout.connect(self.autosave_now)
         self._job: GenerateWorker | None = None
         self._job_ok = False
         self.dowel_warnings = []
@@ -318,6 +326,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             m.addAction(A[k])
         m.addAction(A["clearfile"])
         add(m, "Spara som …", self.save_project_as, "Ctrl+Shift+S")
+        add(m, "Ta tillbaka osparat arbete …", lambda: self.offer_recovery(ask_empty=True))
         add(m, "Öppna kretskort (Gerber) …", self.open_pcb, None, "pcb")
         add(m, "Öppna G-kod (simulera och skicka) …", lambda: self.open_gcode(), "Ctrl+Shift+O", "simulate")
         m.addSeparator()
@@ -358,6 +367,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         m = mb.addMenu("Projekt")
         for k in ("material", "machine", "model", "tools", "flip", "rotate", "probe"):
             m.addAction(A[k])
+        add(m, "Placera delar tätt …", self.nest_layout, "Ctrl+D", "nest")
         add(m, "Materialguide (skärdata) …", self.show_material_guide, None, "material")
         m.addSeparator()
         pm = m.addMenu(icon("draw_clamp"), "Placera spännjärn")
@@ -652,13 +662,77 @@ class MainWindow(StlClickMixin, QMainWindow):
     def _mark_saved(self):
         """Projektet är likadant som på disken (eller nytt och tomt)."""
         self._saved_state = self.project.to_json()
+        self._autosave_timer.stop()
+        self.autosave.clear()
 
     def has_unsaved_changes(self) -> bool:
         """Finns det arbete som inte sparats? En bara inläst fil räknas inte."""
         p = self.project
-        if not (p.operations or p.texts or p.clamps):
+        if not (p.operations or p.texts or p.clamps or p.nest):
             return False
         return p.to_json() != getattr(self, "_saved_state", None)
+
+    # ------------------------------------------------------------- automatisk sparning
+    def autosave_now(self):
+        """Skriv osparat arbete till ~/.cnccam/autosave (aldrig till projektfilen)."""
+        self._autosave_timer.stop()
+        if not self.has_unsaved_changes():
+            self.autosave.clear()
+            return
+        warned = bool(self.autosave.error)
+        if not self.autosave.write(self.project.to_json(), self.project_path or "") and not warned:
+            crashlog.note(f"Automatisk sparning misslyckades: {self.autosave.error}")
+            self.statusBar().showMessage(
+                f"⚠ Automatisk sparning fungerar inte: {self.autosave.error}", 15000)
+
+    def offer_recovery(self, ask_empty: bool = False) -> bool:
+        """Finns osparat arbete från en körning som kraschade? Fråga om det ska tas
+        tillbaka. True = ett projekt togs tillbaka."""
+        found = autosave.find()
+        if not found and ask_empty:
+            QMessageBox.information(self, "Osparat arbete", "Det finns inget osparat arbete "
+                                    "att ta tillbaka.")
+        for saved in found:
+            choice = self._ask_recover(saved)
+            if choice == "later":
+                return False
+            if choice == "drop":
+                autosave.discard(saved)
+            elif self._confirm_discard() and self.recover(saved):
+                return True
+            else:
+                return False
+        return False
+
+    def _ask_recover(self, saved) -> str:
+        box = QMessageBox(QMessageBox.Question, "Osparat arbete",
+                          f"POcam stängdes innan {saved.name} var sparat. Arbetet från "
+                          f"{saved.when()} finns kvar. Vill du ta tillbaka det?",
+                          QMessageBox.NoButton, self)
+        back = box.addButton("Ta tillbaka", QMessageBox.AcceptRole)
+        drop = box.addButton("Kasta", QMessageBox.DestructiveRole)
+        later = box.addButton("Fråga nästa gång", QMessageBox.RejectRole)
+        box.setDefaultButton(back)
+        box.setEscapeButton(later)
+        box.exec()
+        return {back: "restore", drop: "drop"}.get(box.clickedButton(), "later")
+
+    def recover(self, saved) -> bool:
+        """Öppna det osparade arbetet. Det räknas som osparat tills man trycker Spara."""
+        try:
+            project = Project.from_json(saved.project)
+            self._machine_defaults(project)
+        except Exception as e:
+            QMessageBox.warning(self, "Kunde inte öppna projektet", str(e))
+            return False
+        path = Path(saved.project_path) if saved.project_path else None
+        self._adopt_project(project, path, path.parent if path else Path.home())
+        self._saved_state = None
+        self.autosave_now()                  # skriv det som vårt eget innan det gamla tas bort
+        if not self.autosave.error:
+            autosave.discard(saved)
+        self.statusBar().showMessage("Arbetet är tillbaka. Spara det med Ctrl+S.", 10000)
+        return True
 
     def _ask_save(self) -> bool:
         """Spara / Spara inte / Avbryt. True = det går bra att lämna projektet."""
@@ -995,6 +1069,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         p.drawing_offset = (0.0, 0.0)
         p.drawing_rotation = 0.0
         p.pcb = None
+        p.nest = None
         if not keep_placement:
             # Nollställ på plats: dialoger och tester kan hålla samma objekt
             from dataclasses import fields
@@ -1562,6 +1637,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         btn("center", "Centrera", "center", "Lägg allt mitt på materialet", self.center_layout)
         btn("refresh", "Uppdatera", "refresh", "Uppdatera vy: rita om allt (ritning, banor, 3D och "
             "simulering) från början, så att inget gammalt ligger kvar", self.refresh_view, "Ctrl+F5")
+        btn("nest", "Placera tätt", "nest", "Placera delar tätt: gör många kopior och lägg "
+            "dem så att så lite material som möjligt går åt", self.nest_layout)
         sep = QLabel("Rita")
         sep.setStyleSheet("padding-left: 8px; padding-right: 2px")
         lay.addWidget(sep)
@@ -1621,7 +1698,7 @@ class MainWindow(StlClickMixin, QMainWindow):
             return
         room = self.view2d.width() - 16
         rb, db = self.rotate_buttons, self.draw_buttons
-        minor = [rb[k] for k in ("any", "fit", "center", "refresh") if k in rb]
+        minor = [rb[k] for k in ("any", "fit", "center", "refresh", "nest") if k in rb]
         rest = [b for k, b in rb.items() if k not in ("ccw", "cw") and b not in minor] + list(db.values())
 
         def set_level(level):
@@ -1891,8 +1968,14 @@ class MainWindow(StlClickMixin, QMainWindow):
         except Exception as e:
             QMessageBox.warning(self, "Kunde inte öppna projektet", str(e))
             return False
+        self._adopt_project(project, Path(fn), Path(fn).parent)
+        return True
+
+    def _adopt_project(self, project: Project, path: Path | None, folder: Path):
+        """Byt till ``project`` och läs in dess filer. Finns en fil inte kvar på sin
+        plats letas den upp i ``folder``."""
         self.project = project           # först nu: ett fel ovan lämnar allt som det var
-        self.project_path = Path(fn)
+        self.project_path = path
         self.raw_drawing = None
         self.model = None
         self.model_shapes = []
@@ -1901,7 +1984,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         if self.project.model_path:
             p = Path(self.project.model_path)
             if not p.exists():
-                p = Path(fn).parent / p.name
+                p = folder / p.name
             try:
                 with busy(self, f"Läser in {p.name} …"):
                     self.model = load_stl(p, unit=self.project.model_placement.unit)
@@ -1913,13 +1996,13 @@ class MainWindow(StlClickMixin, QMainWindow):
             from ..pcb import drawing_for_project
             try:
                 with busy(self, "Läser in kretskortet …"):
-                    self.raw_drawing = drawing_for_project(self.project, Path(fn).parent)
+                    self.raw_drawing = drawing_for_project(self.project, folder)
             except Exception as e:
                 QMessageBox.warning(self, "Kunde inte läsa kretskortet", str(e))
         elif self.project.drawing_path:
             p = Path(self.project.drawing_path)
             if not p.exists():
-                p = Path(fn).parent / p.name   # leta bredvid projektfilen
+                p = folder / p.name   # leta bredvid projektfilen
             if p.exists():
                 try:
                     with busy(self, f"Läser in {p.name} …"):
@@ -1929,6 +2012,12 @@ class MainWindow(StlClickMixin, QMainWindow):
             else:
                 QMessageBox.warning(self, "Ritningen saknas",
                                     f"Hittar inte {self.project.drawing_path}")
+        nest, d = self.project.nest, self._file_drawing
+        if nest and d is not None and nest.get("count") != len(d.shapes):
+            QMessageBox.warning(self, "Ritningen har ändrats", "Ritningen har fått fler eller färre "
+                                "former sedan delarna placerades. Kopiorna går inte att visa. "
+                                "Kontrollera bearbetningarnas former och placera delarna igen.")
+            self.project.nest = None
         with busy(self, "Öppnar projektet …"):
             self._apply_offset()
             self.panel.set_operations(self.project.operations)
@@ -1936,7 +2025,6 @@ class MainWindow(StlClickMixin, QMainWindow):
             self.refresh_all(fit=True)
             self.reset_history()
             self._mark_saved()
-        return True
 
     def save_project(self, *_, ask_name: bool = False) -> bool:
         """Spara projektet. False = avbrutet eller misslyckat."""
@@ -2115,6 +2203,8 @@ class MainWindow(StlClickMixin, QMainWindow):
             self._job.wait(5000)
         if mw is not None:
             mw.shutdown()
+        self._autosave_timer.stop()
+        self.autosave.close()
         super().closeEvent(ev)
 
     def show_machine(self):
@@ -2227,9 +2317,11 @@ class MainWindow(StlClickMixin, QMainWindow):
         box.setWindowTitle(f"POcam {__version__}")
         box.setIconPixmap(app_icon().pixmap(96, 96))
         here = _P(__file__).resolve().parents[2]
+        how = ("ladda ner det nya installationsprogrammet och kör det. "
+               if getattr(sys, "frozen", False) else
+               "packa upp den nya zip-filen och kör <i>installera</i> igen. ")
         box.setText(f"<h3>POcam {__version__}</h3>" + HELP_TEXT +
-                    "<br><br><b>Uppdatera:</b> packa upp den nya zip-filen och kör "
-                    "<i>installera</i> igen. Verktyg, material, maskiner och inställningar "
+                    "<br><br><b>Uppdatera:</b> " + how + "Verktyg, material, maskiner och inställningar "
                     "ligger i din hemkatalog (mappen .cnccam) och finns kvar."
                     f"<br><small>Programmet ligger i {here}</small>")
         log_btn = box.addButton("Öppna loggmappen", QMessageBox.ActionRole)
@@ -2553,7 +2645,7 @@ class MainWindow(StlClickMixin, QMainWindow):
     # ------------------------------------------------------------- ångra
     def _history_token(self):
         """Den inlästa filen: byts den börjar historiken om."""
-        return (id(self.project), id(self.raw_drawing), id(self.model))
+        return (id(self.project), id(self._file_drawing), id(self.model))
 
     def _checkpoint(self):
         """Spara läget i historiken (anropas en kort stund efter en ändring)."""
@@ -2625,6 +2717,8 @@ class MainWindow(StlClickMixin, QMainWindow):
         self._update_undo_actions()
 
     def _mark_dirty(self):
+        if hasattr(self, "_autosave_timer") and not self._autosave_timer.isActive():
+            self._autosave_timer.start()
         if not getattr(self, "_restoring", False) and hasattr(self, "_undo_timer"):
             if self.history.token != self._history_token():
                 self._checkpoint()       # ny fil: historiken börjar om från det här läget
@@ -2694,6 +2788,7 @@ class MainWindow(StlClickMixin, QMainWindow):
         else:
             sigs = self._signatures()
             sigs = {op.id: sigs[op.id] for op in self.project.operations if op.enabled}
+            self.autosave_now()         # innan det tunga arbetet börjar
             snap = jobs.snapshot(self.project, self.drawing, self.library, self.model, sigs)
             self._pending_layout = self._layout_key()
             crashlog.note(f"Generera: {len(sigs)} bearbetningar")

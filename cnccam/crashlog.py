@@ -296,7 +296,8 @@ def fatal_before_gui(exc: BaseException):
     text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
     write(f"\n{_stamp()} ==== Fel vid start ====\n{text}")
     msg = (f"POcam kunde inte starta:\n\n{exc}\n\nLoggfil: {log_path()}\n\n"
-           "Kör installera igen, eller felsok_windows.bat för att se mer.")
+           + ("Installera POcam igen om felet är kvar." if getattr(sys, "frozen", False) else
+              "Kör installera igen, eller felsok_windows.bat för att se mer."))
     if sys.platform.startswith("win"):
         try:
             import ctypes

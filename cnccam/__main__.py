@@ -38,15 +38,22 @@ def main():
         app.installTranslator(tr)
     w = MainWindow()
     w.show()
-    if crashlog.install.previous:
-        from PySide6.QtCore import QTimer
-        QTimer.singleShot(500, lambda: w.show_previous_crash(crashlog.install.previous))
-    if len(sys.argv) > 1:
-        arg = sys.argv[1]
-        w.open_path(arg)
-    elif w.settings.value("guide_on_start", True, type=bool):
-        from PySide6.QtCore import QTimer
-        QTimer.singleShot(300, w.show_guide)
+    from PySide6.QtCore import QTimer
+    arg = sys.argv[1] if len(sys.argv) > 1 else None
+
+    def after_start():
+        # Först det viktigaste: arbetet som inte hann sparas
+        restored = w.offer_recovery()
+        if crashlog.install.previous:
+            w.show_previous_crash(crashlog.install.previous)
+        if restored:
+            return
+        if arg:
+            w.open_path(arg)
+        elif w.settings.value("guide_on_start", True, type=bool):
+            w.show_guide()
+
+    QTimer.singleShot(300, after_start)
     sys.exit(app.exec())
 
 

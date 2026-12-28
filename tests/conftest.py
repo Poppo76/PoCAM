@@ -57,3 +57,10 @@ def _no_blocking_save_question(monkeypatch):
     except Exception:
         return
     monkeypatch.setattr(main_window.MainWindow, "_ask_save", lambda self: True)
+
+
+@pytest.fixture(autouse=True)
+def _own_autosave(monkeypatch, tmp_path):
+    """Automatisk sparning (2.9) i en egen mapp, inte i användarens."""
+    from cnccam import autosave
+    monkeypatch.setattr(autosave, "folder", lambda: tmp_path / "autosave")
