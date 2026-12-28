@@ -111,3 +111,26 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with: {name: linux, path: "dist/*.[dA]*", if-no-files-found: error}
+
+  utkast:
+    # När allt är grönt: lägg filerna i ett utkast till en release. Utkastet syns bara för
+    # den som äger förrådet, tills man själv trycker Publish. En publicerad release rörs inte.
+    needs: [test, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: filer, merge-multiple: true}
+      - run: |
+          v="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cnccam/__init__.py)"
+          (cd filer && sha256sum * > SHA256SUMS.txt)
+          utkast="$(gh release view "$v" --json isDraft --jq .isDraft 2>/dev/null || echo saknas)"
+          if [ "$utkast" = false ]; then echo "$v är redan publicerad"; exit 0; fi
+          if [ "$utkast" = true ]; then gh release delete "$v" --yes; fi
+          gh release create "$v" --draft --target "$GITHUB_SHA" --title "POcam ${v#v}" \
+            --notes "Windows: POcam-*-installera.exe. Ubuntu, Mint, Debian: .deb. Annan Linux: AppImage." filer/*
