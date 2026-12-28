@@ -1,6 +1,5 @@
 """3D-fönstret som banorna och simuleringen ritas i."""
 import pyqtgraph.opengl as gl
-from OpenGL import GL
 
 
 class GLView(gl.GLViewWidget):
@@ -11,7 +10,8 @@ class GLView(gl.GLViewWidget):
     vårt första anrop, och då ritades ingenting."""
 
     def paintGL(self):
+        f = self.context().functions()       # Qt:s egen: PyOpenGL:s kastar felet direkt
         for _ in range(16):
-            if GL.glGetError() == GL.GL_NO_ERROR:
+            if f.glGetError() == 0:
                 break
         super().paintGL()

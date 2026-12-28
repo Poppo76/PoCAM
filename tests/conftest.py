@@ -20,6 +20,8 @@ try:
     _app = QApplication.instance() or QApplication([])
 except Exception:      # Qt eller grafikbibliotek saknas: fönstertesterna hoppas över
     _app = None
+else:
+    import cnccam.gui  # noqa: F401  (väljer OpenGL, före testerna som laddar pyqtgraph)
 
 
 import pytest  # noqa: E402

@@ -16,11 +16,16 @@ def _same_opengl_as_qt() -> bool:
     find.restype, find.argtypes = ctypes.c_void_p, [ctypes.c_wchar_p]
     if not find("opengl32sw.dll"):
         return False
+    if "OpenGL.GL" in sys.modules:      # för sent, funktionerna är redan hämtade
+        return False
     from OpenGL import platform
     dll = ctypes.WinDLL("opengl32sw.dll")
-    platform.PLATFORM.GL = platform.PLATFORM.OpenGL = dll
-    if "GL" in vars(platform):
-        platform.GL = dll
+    plat = platform.PLATFORM
+    # Importen har redan slagit upp några funktioner i Windows egen fil: glöm dem
+    for name in ("GetCurrentContext", "CurrentContextIsValid", "getExtensionProcedure", "WGL"):
+        vars(plat).pop(name, None)
+    plat.GL = plat.OpenGL = dll
+    plat.install(vars(platform))
     return True
 
 
