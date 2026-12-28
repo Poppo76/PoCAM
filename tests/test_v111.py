@@ -95,7 +95,7 @@ def test_toolbar_fits_narrow_windows():
     w = MainWindow()
     w.show()
     for width, mode in ((1700, 0), (1280, 1), (1000, 2)):
-        w.resize(width, 700)
+        w.setFixedSize(width, 700)       # resize() begränsas av skärmen på Windows
         QApplication.processEvents()
         assert w._tb_compact == mode
         # Språkknappen och Hjälp ska alltid få plats

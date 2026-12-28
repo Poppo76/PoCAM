@@ -13,6 +13,24 @@ import traceback
 from pathlib import Path
 
 
+def _check_gl(page, name, app, log):
+    """3D-vyn ska ha ritat något: inte en enda färg över hela bilden."""
+    from PySide6.QtOpenGLWidgets import QOpenGLWidget
+    if app.platformName() == "offscreen":        # ingen riktig grafik där
+        return
+    for v in ([page] if isinstance(page, QOpenGLWidget) else page.findChildren(QOpenGLWidget)):
+        if not v.isVisible():
+            continue
+        v.makeCurrent()
+        from OpenGL import GL
+        who = (GL.glGetString(GL.GL_RENDERER) or b"?").decode(errors="replace")
+        v.doneCurrent()
+        im = v.grabFramebuffer()
+        seen = {im.pixel(x, y) for x in range(0, im.width(), 5) for y in range(0, im.height(), 5)}
+        log(f"{name}: {len(seen)} färger, {who}")
+        assert len(seen) > 5, f"{name} är tom"
+
+
 def _run(log):
     from PySide6.QtCore import QCoreApplication, Qt
     from PySide6.QtWidgets import QApplication
@@ -21,6 +39,9 @@ def _run(log):
     from . import __version__, autosave, nesting, selection as sel
     log(f"POcam {__version__}, Python {sys.version.split()[0]}, {sys.platform}, "
         f"Qt-plattform {app.platformName()}, paket: {bool(getattr(sys, 'frozen', False))}")
+    # Fel i Qt-händelser (t.ex. när 3D-vyn ritas) stoppar inget av sig själva: samla dem
+    errors = []
+    sys.excepthook = lambda t, e, tb: errors.append("".join(traceback.format_exception(t, e, tb)))
     tmp = Path(tempfile.mkdtemp(prefix="pocam-sjalvtest-"))
     autosave.folder = lambda: tmp / "autosave"
     from .gui.theme import apply_theme
@@ -67,6 +88,8 @@ def _run(log):
         while time.monotonic() < end:
             app.processEvents()
             time.sleep(0.01)
+        _check_gl(w.tabs.currentWidget(), w.tabs.tabText(i), app, log)
+        assert not errors, errors[0]
     log("3D och simulering: ok")
     import serial.tools.list_ports
     log(f"serieportar: ok ({len(list(serial.tools.list_ports.comports()))} hittade)")

@@ -9,11 +9,12 @@ def main():
     try:
         from PySide6.QtCore import Qt, QCoreApplication
         from PySide6.QtWidgets import QApplication
-        from .gui.main_window import MainWindow
         # Alla 3D-vyer delar OpenGL-kontext: undviker krascher i grafikdrivrutiner
         # (särskilt på Windows) när vyerna skapas, byts eller flyttas mellan fönster
         QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
         app = QApplication(sys.argv)
+        # Efter QApplication: då vet cnccam.gui vilken OpenGL Qt valde
+        from .gui.main_window import MainWindow
     except Exception as e:
         crashlog.fatal_before_gui(e)
         sys.exit(1)
