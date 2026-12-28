@@ -110,6 +110,7 @@ def test_stepover_edit_switches_unit(app):
 
 def test_panel_keeps_mm_when_tool_changes(app, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from cnccam.gui.main_window import MainWindow
     w = MainWindow()
     try:

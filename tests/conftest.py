@@ -6,7 +6,10 @@ import os
 import sys
 import tempfile
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Windows: den riktiga plattformen. "offscreen" har inga typsnitt där, så texter blir
+# tomma rutor och alla bredder fel.
+if sys.platform != "win32":
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # Egna inställningar (QSettings) för testerna: de ska varken läsa eller ändra
 # användarens, och inte påverka varandra när de körs parallellt (Linux).
 _config = tempfile.TemporaryDirectory(prefix="pocam-test-")
@@ -64,3 +67,34 @@ def _own_autosave(monkeypatch, tmp_path):
     """Automatisk sparning (2.9) i en egen mapp, inte i användarens."""
     from cnccam import autosave
     monkeypatch.setattr(autosave, "folder", lambda: tmp_path / "autosave")
+
+
+@pytest.fixture(autouse=True)
+def _mouse_without_real_cursor(monkeypatch):
+    """Windows: QTest.mouseMove flyttar datorns riktiga muspekare, som testerna
+    som körs samtidigt delar på. Skicka rörelsen direkt till fönstret i stället."""
+    if _app is None or sys.platform != "win32":
+        return
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+    held = [Qt.NoButton]
+    press, release = QTest.mousePress, QTest.mouseRelease
+
+    def on_press(w, button, *a, **k):
+        held[0] = button
+        return press(w, button, *a, **k)
+
+    def on_release(w, button, *a, **k):
+        held[0] = Qt.NoButton
+        return release(w, button, *a, **k)
+
+    def move(w, pos, delay=-1):
+        ev = QMouseEvent(QEvent.MouseMove, QPointF(pos), QPointF(w.mapToGlobal(pos)),
+                         Qt.NoButton, held[0], Qt.NoModifier)
+        _app.sendEvent(w, ev)
+        _app.processEvents()
+
+    monkeypatch.setattr(QTest, "mousePress", on_press)
+    monkeypatch.setattr(QTest, "mouseRelease", on_release)
+    monkeypatch.setattr(QTest, "mouseMove", move)

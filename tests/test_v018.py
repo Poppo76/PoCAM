@@ -111,6 +111,7 @@ def win(tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     try:
         from PySide6.QtWidgets import QApplication

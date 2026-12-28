@@ -278,6 +278,7 @@ def win(monkeypatch, tmp_path):
     if qt.QApplication.instance() is None:
         pytest.skip("Qt saknas")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from cnccam.gui import main_window
     monkeypatch.setattr(main_window.QMessageBox, "warning", lambda *a, **k: None)
     monkeypatch.setattr(main_window.QMessageBox, "information", lambda *a, **k: None)

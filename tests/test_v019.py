@@ -247,6 +247,7 @@ def test_drill_tool_added_once(lib):
 
 def test_gui_isolate_tile_and_pcb_dialog(tmp_path, monkeypatch, board_dir):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from cnccam.gui.main_window import MainWindow
     from cnccam.gui import pcbdialog
     from PySide6.QtWidgets import QMessageBox
@@ -324,6 +325,7 @@ def test_clear_copper_removes_rest_but_not_traces(board_dir, lib):
 
 def test_gui_clear_copper_tile(tmp_path, monkeypatch, board_dir):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from cnccam.project import CLEAR_COPPER
     from cnccam.gui.main_window import MainWindow
     from cnccam.gui import pcbdialog

@@ -161,6 +161,7 @@ def test_dragged_tab_position_is_used():
 def test_drag_tab_in_drawing_updates_operation(tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from PySide6.QtWidgets import QApplication
     from cnccam.gui.main_window import MainWindow
     from cnccam.project import PROFILE
@@ -189,6 +190,7 @@ def test_drag_tab_in_drawing_updates_operation(tmp_path, monkeypatch):
 def test_guide_and_dialogs_scroll(tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from PySide6.QtWidgets import QApplication, QScrollArea
     from cnccam.gui.main_window import MainWindow
     from cnccam.gui.wizard import GuideDialog
@@ -211,6 +213,7 @@ def test_guide_and_dialogs_scroll(tmp_path, monkeypatch):
 def _win(tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from cnccam.gui.main_window import MainWindow
     return MainWindow()
 

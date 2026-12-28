@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def log(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     f = open(tmp_path / "pocam.log", "w", encoding="utf-8")
     monkeypatch.setattr(crashlog, "_log_file", f)

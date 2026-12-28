@@ -11,6 +11,7 @@ from cnccam.project import Project, builtin_machine_profiles, machine_profiles
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     lib.load_materials()
     yield tmp_path
     MATERIALS.clear()
@@ -159,8 +160,11 @@ def test_installers_present_and_valid():
     import subprocess
     from pathlib import Path
     root = Path(__import__("cnccam").__file__).parent.parent
+    # På Windows är "bash" WSL, som inte alltid är installerat: använd den i Git
+    git_bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+    bash = str(git_bash) if git_bash.exists() else "bash"
     for f in ("installera_linux.sh", "avinstallera_linux.sh", "starta_linux.sh"):
-        assert subprocess.call(["bash", "-n", str(root / f)]) == 0
+        assert subprocess.call([bash, "-n", str(root / f)]) == 0
     ps = (root / "installera_windows.ps1").read_bytes()
     assert ps.startswith(b"\xef\xbb\xbf")      # UTF-8 med BOM: å, ä, ö blir rätt i PowerShell
     for f in ("installera_windows.bat", "avinstallera_windows.bat", "starta_windows.bat"):
