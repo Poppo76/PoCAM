@@ -42,6 +42,8 @@ def _run(log):
     # Fel i Qt-händelser (t.ex. när 3D-vyn ritas) stoppar inget av sig själva: samla dem
     errors = []
     sys.excepthook = lambda t, e, tb: errors.append("".join(traceback.format_exception(t, e, tb)))
+    from pyqtgraph import debug              # fel i enskilda 3D-objekt skrivs bara ut där
+    debug.printExc = lambda *a, **k: errors.append(traceback.format_exc())
     tmp = Path(tempfile.mkdtemp(prefix="pocam-sjalvtest-"))
     autosave.folder = lambda: tmp / "autosave"
     from .gui.theme import apply_theme
@@ -88,8 +90,8 @@ def _run(log):
         while time.monotonic() < end:
             app.processEvents()
             time.sleep(0.01)
+        assert not errors, "".join(errors[:3])
         _check_gl(w.tabs.currentWidget(), w.tabs.tabText(i), app, log)
-        assert not errors, errors[0]
     log("3D och simulering: ok")
     import serial.tools.list_ports
     log(f"serieportar: ok ({len(list(serial.tools.list_ports.comports()))} hittade)")

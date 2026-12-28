@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 
 try:
     import pyqtgraph.opengl as gl
+    from .glbase import GLView
     HAVE_GL = True
 except Exception:  # pragma: no cover - saknar OpenGL
     HAVE_GL = False
@@ -68,7 +69,7 @@ HINT_EMPTY = "Vänster musknapp vrider, mittenknapp flyttar, scrollhjulet zoomar
 
 
 if HAVE_GL:
-    class PickView(gl.GLViewWidget):
+    class PickView(GLView):
         """GLViewWidget som skiljer på klick och dragning, och kan räkna ut
         strålen genom en punkt i fönstret."""
         clicked = Signal(object, object)      # (QPointF lokal, QPoint global)
