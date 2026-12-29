@@ -12,6 +12,8 @@ import numpy as np
 import pyqtgraph.opengl as gl
 from OpenGL import GL
 from pyqtgraph.opengl import shaders
+
+from .glbase import GLView
 from PySide6.QtGui import QColor
 
 _VERT = """
@@ -175,7 +177,7 @@ def mesh_data(verts, faces, normals, colors=None):
 
 def view_widget():
     """3D-fönstret med kantutjämning."""
-    w = gl.GLViewWidget()
+    w = GLView()
     f = w.format()
     f.setSamples(4)
     w.setFormat(f)

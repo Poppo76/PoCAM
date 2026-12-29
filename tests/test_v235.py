@@ -13,6 +13,7 @@ EX = Path(__file__).resolve().parent.parent / "examples"
 @pytest.fixture(autouse=True)
 def fresh_types(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     cl.load_clamp_types(tmp_path / "none.json")
     yield

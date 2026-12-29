@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.8
+# POcam 2.9
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -10,6 +10,28 @@ och spara G-kod eller skicka den direkt till maskinen.
 material du har och vilken fräs som sitter i maskinen. Sedan räknar den ut resten.
 
 ## Installera
+
+Python behövs inte. Allt följer med i filen.
+
+- **Windows 10 och 11:** kör `POcam-2.9-Windows-installera.exe`. Ingen administratör behövs.
+  POcam hamnar i Start-menyn och på skrivbordet, och projektfiler (`.cncp`) öppnas med
+  dubbelklick. Filen är inte signerad, så Windows kan visa "Windows skyddade datorn":
+  tryck **Mer information** och sedan **Kör ändå**.
+- **Ubuntu, Linux Mint, Debian:** dubbelklicka på `pocam_2.9_amd64.deb`, eller kör
+  `sudo apt install ./pocam_2.9_amd64.deb`. Kräver Ubuntu 22.04, Mint 21, Debian 12 eller nyare.
+- **Annan Linux:** `POcam-2.9-Linux.AppImage` körs direkt utan att installeras. Gör den körbar
+  (högerklicka > Egenskaper, eller `chmod +x`) och dubbelklicka.
+
+**Har du 2.8 eller äldre?** På Windows tar installationsprogrammet bort den gamla versionen. På
+Linux: kör "Avinstallera POcam" i startmenyn först och svara nej på frågan om inställningarna.
+Annars startar menyn den gamla versionen.
+
+**Uppdatera:** kör det nya installationsprogrammet. Inställningar, verktyg, material och maskiner
+finns kvar. De ligger i hemkatalogen (`~/.cnccam` och programmets inställningar).
+
+**Avinstallera:** Windows: Inställningar > Appar > POcam. Linux: `sudo apt remove pocam`.
+
+### Installera från zip-filen (med Python)
 
 Du behöver Python 3.10 eller senare ([python.org](https://www.python.org/downloads/);
 kryssa i "Add Python to PATH" på Windows). Packa upp zip-filen och kör:
@@ -120,6 +142,17 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.9:
+
+- **Installationsprogram för Windows och Linux.** Du behöver inte installera Python.
+- **Automatisk sparning.** Osparat arbete skrivs till `~/.cnccam/autosave` några sekunder efter
+  varje ändring. Kraschar programmet eller datorn frågar nästa start om du vill ta tillbaka det.
+  Din egen projektfil ändras bara när du trycker Spara.
+- **Placera delar tätt** (Ctrl+D, eller Projekt-menyn). Välj hur många du vill ha av varje del,
+  eller fyll hela materialet. Delarna vrids och läggs så att lite material går åt, och håller
+  avstånd till spännjärn och styrhål. Fickor, hål, profiler och hållflikar följer med till alla
+  kopior. Avståndet räknas ut från fräsen. Gäller ritningar, texter och figurer, inte STL.
 
 Nytt i 2.8 (snabbare och snyggare simulering):
 
@@ -1142,6 +1175,9 @@ venv/bin/python -m pytest
 | `cnccam/strategies.py` | V-carve, fasning, spiralborrning, ramp, restmaterial |
 | `cnccam/edges.py` | Mjuk in- och utkörning (båge) och hörnfrigång (dogbone/T-bone) |
 | `cnccam/clamps.py`, `cnccam/gui/clampdialog.py` | Spännjärn: klamptyper (klampbibliotek), avstånd, lyft över dem och krockvarning |
+| `cnccam/nesting.py`, `cnccam/gui/nestdialog.py` | Placera många delar tätt (no-fit-polygoner) |
+| `cnccam/autosave.py` | Automatisk sparning och återställning |
+| `cnccam/selftest.py`, `packaging/` | Självtest och installationsprogrammen (byggs av GitHub Actions) |
 | `cnccam/text.py` | Text till former (Qt-typsnitt) |
 | `cnccam/gui/wizard.py` | Guiden |
 

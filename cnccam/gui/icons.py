@@ -135,6 +135,8 @@ ICONS = {
     # --- övrigt
     "up": '<path d="M6 14l6-6 6 6" fill="none" stroke="{c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
     "down": '<path d="M6 10l6 6 6-6" fill="none" stroke="{c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    "nest": '<rect x="2.5" y="2.5" width="19" height="19" rx="1.5" {S}/>'
+            '<path d="M5.5 5.5h5v8h-5zM12.5 5.5h6v3.5h-6zM5.5 15.5h8v3h-8zM15.5 11h3v7.5h-3z" fill="{a}"/>',
     "clearfile": '<path d="M6 2.8h8l4.5 4.5v13.9H6z" {S}/><path d="M9.5 11l5 5M14.5 11l-5 5" '
                  'fill="none" stroke="{a}" stroke-width="2.2" stroke-linecap="round"/>',
     "delete": '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" {S}/>'
@@ -151,7 +153,7 @@ ACCENT = {
     "export": GREEN, "help": BLUE, "language": BLUE, "move": BLUE, "center": GREEN, "profile": BLUE, "pocket": ORANGE, "drill": "#e53935",
     "vcarve": PURPLE, "chamfer": "#00897b", "isolate": "#1565c0", "machine": ORANGE, "rotl": BLUE, "rotr": BLUE, "rotany": BLUE, "clearcopper": "#1565c0", "pcb": GREEN, "text": PURPLE, "rough3d": ORANGE, "finish3d": GREEN,
     "send": GREEN, "flip": BLUE, "rotate": BLUE, "probe": ORANGE, "tab2d": BLUE, "tab3d": PURPLE, "tabsim": GREEN, "up": INK, "down": INK, "delete": "#e53935", "clearfile": "#e53935",
-    "refresh": GREEN,
+    "refresh": GREEN, "nest": ORANGE,
 }
 
 

@@ -37,6 +37,7 @@ def test_project_saves_rotation(tmp_path):
 @pytest.fixture
 def win(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     from cnccam.gui.main_window import MainWindow
     w = MainWindow()
     yield w

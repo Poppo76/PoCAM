@@ -320,6 +320,7 @@ def test_clamp_changes_make_paths_stale(lib):
 def win(tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     try:
         from cnccam.gui import main_window

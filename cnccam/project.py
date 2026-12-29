@@ -329,6 +329,9 @@ class Project:
     # Kretskort från Gerber: {"files": {roll: [sökvägar]}, "sides": ..., "margin": ...}.
     # Ritningen byggs om från filerna när projektet öppnas (pcb.drawing_for_project).
     pcb: dict | None = None
+    # Många delar tätt (2.9): var filens former och kopiorna ligger, se
+    # nesting.apply_layout. None = ritningen ligger som i filen.
+    nest: dict | None = None
 
     def to_json(self) -> str:
         d = asdict(self)
@@ -365,7 +368,7 @@ class Project:
         p.operations = [Operation.from_dict(o) for o in d.get("operations", [])]
         for k in ("two_sided", "flip_axis", "dowel_d", "dowel_margin", "dowel_extra",
                   "probe_map", "probe_apply", "pcb", "drawing_rotation",
-                  "clamps", "clamp_margin", "clamp_z_margin", "origin_on_machine"):
+                  "clamps", "clamp_margin", "clamp_z_margin", "origin_on_machine", "nest"):
             if k in d:
                 setattr(p, k, d[k])
         # Tvåsidig och Runt om kan inte vara på samtidigt (äldre projekt kunde det)

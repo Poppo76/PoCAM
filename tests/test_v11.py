@@ -16,6 +16,7 @@ from cnccam.materials import BUILTIN_MATERIALS, MATERIALS
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     lib.load_materials()
     yield tmp_path
     i18n.load_catalog("sv")          # resten av testerna körs på svenska

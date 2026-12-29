@@ -1,0 +1,136 @@
+name: Bygg och testa
+# Kör testerna på Windows och Linux, bygger installationsprogrammen, installerar dem
+# på en ren dator och kör programmets självtest.
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bygg-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 fonts-dejavu-core
+      - run: python -m pip install -r requirements.txt pytest-xdist
+      - run: python -m pytest -q -n auto
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --noconfirm --log-level WARN packaging/pocam.spec
+      - name: Bygg installationsprogrammet
+        shell: pwsh
+        run: |
+          $v = python -c "import cnccam; print(cnccam.__version__)"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /Q "/DVersion=$v" packaging\pocam.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Installera över en gammal version, självtest, avinstallera
+        shell: pwsh
+        run: |
+          $old = "$env:LOCALAPPDATA\POcam"
+          New-Item -ItemType Directory -Force "$old\cnccam", "$old\venv", "$env:USERPROFILE\.cnccam" | Out-Null
+          "x" | Set-Content "$old\cnccam\__init__.py"
+          "mitt" | Set-Content "$old\min_egen_fil.txt"
+          "behall" | Set-Content "$env:USERPROFILE\.cnccam\egen.txt"
+          $exe = (Get-ChildItem dist\*-installera.exe).FullName
+          $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$pwd\install.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content install.log; exit 1 }
+          $app = "$env:LOCALAPPDATA\Programs\POcam"
+          if ((Test-Path "$old\cnccam") -or (Test-Path "$old\venv")) { throw "gamla versionen kvar" }
+          if (-not (Test-Path "$old\min_egen_fil.txt")) { throw "en egen fil togs bort" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\POcam\POcam.lnk")) { throw "ingen genväg" }
+          # Ingen Python på PATH: programmet ska klara sig själv
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PYTHONHOME = ""; $env:PYTHONPATH = ""
+          foreach ($plattform in "windows", "offscreen") {
+            $env:QT_QPA_PLATFORM = $plattform
+            $p = Start-Process "$app\POcam.exe" "--sjalvtest $pwd\sjalvtest.txt" -PassThru
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); Get-Content sjalvtest.txt; throw "självtestet hängde" }
+            Get-Content sjalvtest.txt -Encoding utf8
+            if ($p.ExitCode) { throw "självtestet misslyckades" }
+          }
+          Start-Process "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+          Start-Sleep 5
+          if (Test-Path "$app\POcam.exe") { throw "avinstallationen lämnade kvar programmet" }
+          if (-not (Test-Path "$env:USERPROFILE\.cnccam\egen.txt")) { throw "inställningarna togs bort" }
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: "dist/*-installera.exe", if-no-files-found: error}
+
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libdbus-1-3 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          python -m pip install -r requirements.txt pyinstaller
+      - run: pyinstaller --noconfirm --log-level WARN packaging/pocam.spec
+      - name: Bygg .deb och AppImage
+        run: |
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          APPIMAGETOOL=/tmp/appimagetool packaging/build_linux.sh
+      - name: Installera och självtesta på rena system
+        run: |
+          for bild in ubuntu:22.04 ubuntu:24.04 debian:12; do
+            echo "=== $bild"
+            docker run --rm -v "$PWD/dist:/d:ro" "$bild" bash -ec '
+              export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+              apt-get update -qq
+              apt-get install -y -qq /d/pocam_*.deb xvfb xauth >/tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; exit 1; }
+              ! command -v python3 || echo "(python3 finns, men används inte)"
+              xvfb-run -a timeout 200 pocam --sjalvtest /tmp/r.txt
+              /d/*.AppImage --appimage-extract >/dev/null
+              xvfb-run -a timeout 200 squashfs-root/AppRun --sjalvtest /tmp/r2.txt | tail -1
+              apt-get remove -y -qq pocam >/dev/null; test ! -e /opt/pocam'
+          done
+      - uses: actions/upload-artifact@v4
+        with: {name: linux, path: "dist/*.[dA]*", if-no-files-found: error}
+
+  utkast:
+    # När allt är grönt: lägg filerna i ett utkast till en release. Utkastet syns bara för
+    # den som äger förrådet, tills man själv trycker Publish. En publicerad release rörs inte.
+    needs: [test, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: filer, merge-multiple: true}
+      - run: |
+          v="v$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cnccam/__init__.py)"
+          (cd filer && sha256sum * > SHA256SUMS.txt)
+          utkast="$(gh release view "$v" --json isDraft --jq .isDraft 2>/dev/null || echo saknas)"
+          if [ "$utkast" = false ]; then echo "$v är redan publicerad"; exit 0; fi
+          if [ "$utkast" = true ]; then gh release delete "$v" --yes; fi
+          gh release create "$v" --draft --target "$GITHUB_SHA" --title "POcam ${v#v}" \
+            --notes "Windows: POcam-*-installera.exe. Ubuntu, Mint, Debian: .deb. Annan Linux: AppImage." filer/*

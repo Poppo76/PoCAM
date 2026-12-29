@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def log(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     f = open(tmp_path / "pocam.log", "w", encoding="utf-8")
     monkeypatch.setattr(crashlog, "_log_file", f)
@@ -93,8 +94,12 @@ def test_toolbar_fits_narrow_windows():
     from cnccam.gui.main_window import MainWindow
     w = MainWindow()
     w.show()
-    for width, mode in ((1700, 0), (1280, 1), (1000, 2)):
-        w.resize(width, 700)
+    # Bredderna beror på datorns typsnitt: mät dem i stället för att gissa
+    full, tight = w._tb_widths
+    assert tight < full < 1700
+    for width, mode in ((1700, 0), (full + 8, 0), (full - 2, 1), (tight + 8, 1), (tight - 2, 2),
+                        (min(1000, tight - 2), 2)):
+        w.setFixedSize(width, 700)       # resize() begränsas av skärmen på Windows
         QApplication.processEvents()
         assert w._tb_compact == mode
         # Språkknappen och Hjälp ska alltid få plats

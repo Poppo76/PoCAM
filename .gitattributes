@@ -1,0 +1,5 @@
+# Linux-skripten måste ha Linux-radslut, även i en zip som packas på Windows
+*.sh text eol=lf
+*.bat -text
+*.ps1 -text
+*.iss -text

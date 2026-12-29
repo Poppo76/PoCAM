@@ -302,6 +302,7 @@ class GuideDialog(QDialog):
         w.model = w.placed_model = None
         w.model_shapes = []
         w.project.drawing_path = w.project.model_path = ""
+        w.project.nest = None
         self.kind = "text"
         self._show(self.p_text)
         self.t_edit.setFocus()

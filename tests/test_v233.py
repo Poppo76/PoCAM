@@ -83,6 +83,7 @@ def test_corner_edges_for_edges():
 def test_stock_dialog_picker(tmp_path, monkeypatch):
     pytest.importorskip("PySide6")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))      # hemkatalogen på Windows
     try:
         from PySide6.QtWidgets import QApplication
         from cnccam.gui.dialogs import StockDialog
