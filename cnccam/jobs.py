@@ -159,6 +159,20 @@ def compute(snap: Snapshot) -> Result:
     from .toolpath import note_gap_passes, protect_tabs
     protect_tabs(toolpaths)           # 3D-banorna får inte fräsa bort flikarna
     note_gap_passes(toolpaths)        # mellanrummen fräses av en senare profil
+    # Fräs ner material utanför delen som spännhylsan (colleten) annars slår i
+    from .holderclear import clear_all
+    try:
+        clear_all(toolpaths, project, drawing, model)
+    except progress.Cancelled:
+        raise
+    except Exception as e:   # banorna fungerar ändå, med varningen om utsticket kvar
+        for tp in toolpaths:
+            tp.warnings.append(f"Kontrollen av spännhylsan misslyckades: {e}")
+    for tp in toolpaths:
+        if not getattr(tp, "dowel", False):
+            warnings.pop(tp.operation.id, None)
+            if tp.warnings:
+                warnings[tp.operation.id] = tp.warnings
     start("Matning efter ingrepp")
     try:
         adapt_feeds(toolpaths, project)

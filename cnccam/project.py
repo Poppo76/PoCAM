@@ -264,6 +264,8 @@ class Operation:
     lead_radius: float = 0.0     # bågens radie, mm (0 = automatiskt: halva fräsens diameter)
     # Ficka och profil: hörnfrigång i innerhörn, "off", "dogbone" eller "tbone"
     corner_relief: str = "off"
+    # Fräs ner material utanför delen som spännhylsan (colleten) annars slår i, se holderclear
+    holder_clear: bool = True
     enabled: bool = True
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 

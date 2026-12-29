@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.9.1
+# POcam 2.10
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -13,13 +13,13 @@ material du har och vilken fräs som sitter i maskinen. Sedan räknar den ut res
 
 Python behövs inte. Allt följer med i filen.
 
-- **Windows 10 och 11:** kör `POcam-2.9.1-Windows-installera.exe`. Ingen administratör behövs.
+- **Windows 10 och 11:** kör `POcam-2.10-Windows-installera.exe`. Ingen administratör behövs.
   POcam hamnar i Start-menyn och på skrivbordet, och projektfiler (`.cncp`) öppnas med
   dubbelklick. Filen är inte signerad, så Windows kan visa "Windows skyddade datorn":
   tryck **Mer information** och sedan **Kör ändå**.
-- **Ubuntu, Linux Mint, Debian:** dubbelklicka på `pocam_2.9.1_amd64.deb`, eller kör
-  `sudo apt install ./pocam_2.9.1_amd64.deb`. Kräver Ubuntu 22.04, Mint 21, Debian 12 eller nyare.
-- **Annan Linux:** `POcam-2.9.1-Linux.AppImage` körs direkt utan att installeras. Gör den körbar
+- **Ubuntu, Linux Mint, Debian:** dubbelklicka på `pocam_2.10_amd64.deb`, eller kör
+  `sudo apt install ./pocam_2.10_amd64.deb`. Kräver Ubuntu 22.04, Mint 21, Debian 12 eller nyare.
+- **Annan Linux:** `POcam-2.10-Linux.AppImage` körs direkt utan att installeras. Gör den körbar
   (högerklicka > Egenskaper, eller `chmod +x`) och dubbelklicka.
 
 **Har du 2.8 eller äldre?** På Windows tar installationsprogrammet bort den gamla versionen. På
@@ -142,6 +142,17 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.10:
+
+- **Frigång för colleten.** Går fräsen så djupt att spännhylsan (colleten) skulle slå i material
+  utanför delen, fräses det materialet ner först. Det görs med samma fräs i början av samma
+  bearbetning, bara så djupt och brett som behövs. Gäller 3D grov, 3D fin, profil, ficka och Runt om.
+- Delen är 3D-modellen, formerna med en profil på utsidan och allt annat som är ritat. Den rörs
+  aldrig. Tar colleten i själva delen får du en varning: dra ut fräsen mer eller ta en längre fräs.
+- Mått på collet och utstick tas från verktygsbiblioteket, så kontrollera att de stämmer med din fräs.
+  Funktionen är på från början. Stäng av den per bearbetning med **Frigång för collet** under
+  *Visa avancerade inställningar*.
 
 Nytt i 2.9.1:
 
