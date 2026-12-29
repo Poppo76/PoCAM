@@ -738,7 +738,10 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
     relief = getattr(op, "corner_relief", "off") or "off"
     n_relief = 0
     n_nolead = 0
-    lead_r = getattr(op, "lead_radius", 0.0) or tool.cutting_diameter()
+    # Automatisk bågradie: halva fräsens diameter (större bågar gör onödigt stora hack
+    # i spillet). Mycket tunna fräsar får hela diametern, annars blir bågen för liten.
+    d_cut = tool.cutting_diameter()
+    lead_r = getattr(op, "lead_radius", 0.0) or max(d_cut / 2, min(d_cut, 0.5))
     # Former som ligger inuti en annan vald form (hål) fräses först, sedan resten.
     # Inom varje grupp tas närmaste form härnäst, så att förflyttningarna blir korta.
     polys = [shape_polygon(s) if s.closed else None for s in shapes]
@@ -894,7 +897,8 @@ def _profile(op, tool, shapes, b: PathBuilder, stepdown, tp):
                 if has_tabs(op) else []
             if getattr(op, "lead_in", False) and guard is not None:
                 from .edges import lead_arcs, lead_guards
-                waste, fits = lead_guards(guard[0], guard[1], guard[2], r)
+                waste, fits = lead_guards(guard[0], guard[1], guard[2], r, b.bounds,
+                                          tool.cutting_diameter() / 2)
                 lead = lead_arcs(pts, lead_r, waste, fits, b.x, b.y,
                                  avoid=tab_centers_xy(pts, tabs),
                                  avoid_r=tw / 2 + lead_r + 0.5)

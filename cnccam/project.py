@@ -261,7 +261,7 @@ class Operation:
     overhang: bool = False
     # Profil: mjuk in- och utkörning i en kvartsbåge (inget märke där fräsen går ner)
     lead_in: bool = False
-    lead_radius: float = 0.0     # bågens radie, mm (0 = automatiskt: fräsens diameter)
+    lead_radius: float = 0.0     # bågens radie, mm (0 = automatiskt: halva fräsens diameter)
     # Ficka och profil: hörnfrigång i innerhörn, "off", "dogbone" eller "tbone"
     corner_relief: str = "off"
     enabled: bool = True
