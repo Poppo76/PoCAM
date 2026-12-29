@@ -1772,6 +1772,8 @@ def generate_all(project: Project, drawing: Drawing, library, model=None) -> lis
         result.append(tp)
     protect_tabs(result)
     note_gap_passes(result)
+    from .holderclear import clear_all
+    clear_all([t for t in result if t is not dw], project, drawing, model)
     from .feedadapt import adapt_feeds
     adapt_feeds(result, project)
     return result
@@ -1783,6 +1785,7 @@ def _generate_rotary(project: Project, drawing, library, model) -> list[Toolpath
     Banorna får ``side`` = 1, 2, … i den ordning sidorna fräses."""
     import copy
     from dataclasses import replace
+    from .holderclear import Stockmap, clear_one, is_deep, part_area
     from .model3d import rotary_sides, side_stock
     pl = project.model_placement
     s = project.stock
@@ -1791,6 +1794,7 @@ def _generate_rotary(project: Project, drawing, library, model) -> list[Toolpath
         pk = copy.copy(project)
         pk.model_placement = replace(pl, side=k)
         pk.stock = side_stock(s, pl, k)      # rektangulär stång: Y och Z byter plats
+        first = len(out)
         for op in project.operations:
             if not op.enabled or (op.kind not in OPS_3D and n > 1):
                 continue
@@ -1809,6 +1813,12 @@ def _generate_rotary(project: Project, drawing, library, model) -> list[Toolpath
             tp.side = n
             check_tool_reach(tp)
             out.append(tp)
+        # Stångens ändar fräses ner där spännhylsan annars skulle ta i dem
+        mine = [t for t in out[first:] if t.moves]
+        if any(is_deep(t) for t in mine):
+            sm, area = Stockmap(pk.stock), part_area(pk, None, model, rotary=True)
+            for t in mine:
+                clear_one(t, t.operation, sm, pk, area)
     from .feedadapt import adapt_feeds
     adapt_feeds(out, project)
     from .model3d import place
@@ -1866,7 +1876,16 @@ def check_tool_reach(tp: Toolpath, library=None) -> None:
                            f"djupet: välj den i bearbetningen.")
 
 
-def _check_tool_reach(tp: Toolpath) -> None:
+def holder_is_clear(tp: Toolpath) -> None:
+    """Banan är kontrollerad mot materialet och spännhylsan går fri: ta bort
+    varningen om att utsticket är för kort (skaftet kan fortfarande gnida)."""
+    n = len(tp.warnings)
+    tp.warnings[:] = [w for w in tp.warnings if not ("är för stort för" in w and "spännhylsan" in w)]
+    if len(tp.warnings) < n:
+        _check_tool_reach(tp, holder=False)
+
+
+def _check_tool_reach(tp: Toolpath, holder: bool = True) -> None:
     t = tp.tool
     cuts = [m.z for m in tp.moves if m.kind != RAPID]
     if not cuts:
@@ -1875,7 +1894,7 @@ def _check_tool_reach(tp: Toolpath) -> None:
     if deepest <= 0:
         return
     fl, so = t.flute_len(), t.stickout_len()
-    if deepest > so - 1:
+    if holder and deepest > so - 1:
         tp.warnings.append(f"Djupet {deepest:.1f} mm är för stort för {t.name}: spännhylsan "
                            f"kommer ner i materialet (utstick {so:g} mm). Dra ut fräsen mer "
                            "eller fräs grundare.")

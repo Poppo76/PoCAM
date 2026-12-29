@@ -198,6 +198,7 @@ class OperationPanel(QWidget):
         self.passes = ispin(2, 1, 10)
         self.ramp = QCheckBox("Rampa ner längs banan")
         self.adapt_feed = QCheckBox("Anpassa matningen efter ingreppet")
+        self.holder_clear = QCheckBox("Fräs ner material som tar i")
         self.overhang = QCheckBox("Gå ut över materialets kanter")
         self.ramp_angle = dspin(3, 0.5, 45, 0.5, 1, " °")
         self.lead_in = QCheckBox("Mjuk in- och utkörning (båge)")
@@ -300,6 +301,10 @@ class OperationPanel(QWidget):
         row("overhang", "Planing", self.overhang,
             "Där fickan når materialets kant går fräsen ut över kanten, så att ingen list\n"
             "blir kvar. Sätts när man klickar på en plan yta i 3D-modellen.")
+        row("holder_clear", "Frigång för collet", self.holder_clear,
+            "Går fräsen så djupt att spännhylsan (colleten) skulle slå i materialet utanför\n"
+            "delen, fräses det materialet ner först med samma fräs. Delen rörs aldrig.\n"
+            "Tar colleten i själva delen får du en varning i stället.")
         row("adapt_feed", "Matning efter ingrepp", self.adapt_feed,
             "Högre matning där fräsen bara tar en smal remsa (annars gnider den och blir\n"
             "varm), lägre där den plötsligt går i fullt spår. Gäller planfräsar. Gränserna\n"
@@ -328,6 +333,7 @@ class OperationPanel(QWidget):
         self.ramp_angle.valueChanged.connect(self._store)
         self.ramp.toggled.connect(self._store)
         self.adapt_feed.toggled.connect(self._store)
+        self.holder_clear.toggled.connect(self._store)
         self.overhang.toggled.connect(self._store)
         self.lead_in.toggled.connect(self._store)
         self.lead_radius.valueChanged.connect(self._store)
@@ -631,6 +637,7 @@ class OperationPanel(QWidget):
         self.passes.setValue(getattr(op, "passes", 2))
         self.ramp.setChecked(op.ramp)
         self.adapt_feed.setChecked(getattr(op, "adapt_feed", True))
+        self.holder_clear.setChecked(bool(getattr(op, "holder_clear", True)))
         self.overhang.setChecked(bool(getattr(op, "overhang", False)))
         self.ramp_angle.setValue(op.ramp_angle)
         self.lead_in.setChecked(bool(getattr(op, "lead_in", False)))
@@ -668,14 +675,16 @@ class OperationPanel(QWidget):
             PROFILE: {"side", "stepdown", "climb", "allowance", "tabs", "tab_width", "tab_height",
                       "tab_spacing",
                       "feed", "ramp", "ramp_angle", "adapt_feed", "lead_in", "lead_radius",
-                      "corner_relief", "rest"},
+                      "corner_relief", "rest", "holder_clear"},
             POCKET: {"stepdown", "stepover", "climb", "allowance", "feed", "ramp", "ramp_angle",
-                     "rest", "strategy", "adapt_feed", "overhang", "corner_relief"},
+                     "rest", "strategy", "adapt_feed", "overhang", "corner_relief",
+                     "holder_clear"},
             DRILL: {"peck", "stepdown"},
             VCARVE: {"stepdown", "climb", "feed"},
             CHAMFER: {"chamfer_width", "climb", "feed", "ramp", "ramp_angle"},
-            ROUGH3D: {"stepdown", "stepover", "allowance", "feed", "boundary", "adapt_feed"},
-            FINISH3D: {"stepover", "stepdown", "feed", "direction", "boundary"},
+            ROUGH3D: {"stepdown", "stepover", "allowance", "feed", "boundary", "adapt_feed",
+                      "holder_clear"},
+            FINISH3D: {"stepover", "stepdown", "feed", "direction", "boundary", "holder_clear"},
             ISOLATE: {"stepover", "passes", "climb", "feed"},
             CLEAR_COPPER: {"stepover", "allowance", "climb", "feed"},
         }[op.kind] | {"name", "tool", "shapes", "depth", "start_depth", "plunge", "rpm"}
@@ -761,6 +770,7 @@ class OperationPanel(QWidget):
         op.passes = self.passes.value()
         op.ramp = self.ramp.isChecked()
         op.adapt_feed = self.adapt_feed.isChecked()
+        op.holder_clear = self.holder_clear.isChecked()
         op.overhang = self.overhang.isChecked()
         op.ramp_angle = self.ramp_angle.value()
         op.lead_in = self.lead_in.isChecked()
