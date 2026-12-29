@@ -1207,6 +1207,7 @@
 "GRBL startade om mitt i programmet (strömavbrott, störning eller återställning). Programmet stoppades. Positionen kan vara fel: nollställ X, Y och Z igen innan du fortsätter.": "GRBL restarted in the middle of the program (power loss, interference or reset). The program was stopped. The position may be wrong: zero X, Y and Z again before you continue."
 },
 "templates": [
+["Spännhylsan (colleten) tar ändå i material utanför delen, upp till {0} mm, där det inte går att fräsa ner (t.ex. vid ett spännjärn eller en annan form). Dra ut fräsen mer.", "The collet still hits stock outside the part, by up to {0} mm, where it cannot be milled down (for example at a clamp or another shape). Extend the bit further."],
 ["Spännhylsan (colleten) skulle ta i materialet utanför delen. Det fräses därför ner {0} mm först, i början av den här bearbetningen.", "The collet would hit the stock outside the part. That stock is therefore milled down {0} mm first, at the start of this operation."],
 ["Spännhylsan (colleten) tar i själva delen, upp till {0} mm. Det går inte att fräsa bort: dra ut fräsen mer eller välj en längre fräs.", "The collet hits the part itself, by up to {0} mm. That cannot be milled away: extend the bit further or choose a longer bit."],
 ["Kontrollen av spännhylsan misslyckades: {0}", "The collet check failed: {0}"],

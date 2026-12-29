@@ -30,7 +30,8 @@ from .tools import BALL, VBIT, holder_radius
 from .toolpath import RAPID, PathBuilder, Toolpath
 
 GAP = 1.0            # mm luft under colleten (samma gräns som varningen i toolpath)
-GAP_TOL = 0.25       # mm: räfflor efter en kulfräs får sticka upp så här mycket i luften
+GAP_TOL = 0.5        # mm: så mycket mindre luft godtas innan något fräses. Då fräser inte
+                     # finfräsningen om allt som grovfräsningen (0,3 mm grundare) redan sänkt
 SIDE_GAP = 0.5       # mm luft i sidled runt colleten
 LEAVE = 0.5          # mm som lämnas mot delen
 CHUNK_MOVES = 64     # så många rörelser kollas högst på en gång mot kartan ...
@@ -188,6 +189,7 @@ def _clear_moves(tp, op, need, hm, project, part, start) -> list:
     """Banan som fräser ner materialet till ``need`` utanför ``part``."""
     from .clamps import check, keepout
     from .toolpath import _pocket_region, _settings
+    from .toolpath3d import shank_relief
     tool = tp.tool
     d = tool.diameter
     feed, plunge, stepdown, _, _ = _settings(op, tool)
@@ -211,15 +213,39 @@ def _clear_moves(tp, op, need, hm, project, part, start) -> list:
         else:
             bands.append([z, e, m])
         z = e
+    if shank_relief(tool, deepest) > 0:
+        # Tjockt skaft: dela etagerna, så att den övre delen kan göras bredare
+        k = len(bands) - 1
+        while k >= 0:
+            z0, z1, m = bands[k]
+            cut = z1 - tool.flute_len() + 0.1
+            if z0 < cut - 1e-6:
+                bands[k:k + 1] = [[z0, cut, m], [cut, z1, m]]
+            else:
+                k -= 1
     s = project.stock
     limit = box(0, 0, s.width, s.height).buffer(d / 2 + 0.3, join_style="mitre")
     b = PathBuilder(project.machine, feed, plunge)
     b.bounds = (0.0, 0.0, s.width, s.height)
     b.x, b.y = start
     tmp = Toolpath(op, tool, tp.rpm)
-    for z0, z1, m in bands:
-        region = _mask_area(hm, m).buffer(grow, quad_segs=8).simplify(0.02)
-        region = region.intersection(limit).difference(part.buffer(LEAVE + 0.02))
+    regions = [_mask_area(hm, m).buffer(grow, quad_segs=8).simplify(0.02).intersection(limit)
+               for _, _, m in bands]
+    leave = [LEAVE] * len(bands)
+    # Djupare än skärlängden med ett skaft som är tjockare än skäret: varje etage
+    # ovanför blir bredare och etaget under håller längre från delen, så att
+    # skaftet får plats
+    wide = [shank_relief(tool, z1) + 0.1 for _, z1, _ in bands]
+    over = [[k for k in range(j) if wide[j] > 0.1 and
+             bands[k][0] < bands[j][1] - tool.flute_len() + 0.1] for j in range(len(bands))]
+    for j in range(len(bands)):
+        for k in over[j]:
+            leave[j] = max(leave[j], leave[k] + wide[j])
+    for j in reversed(range(len(bands))):
+        for k in over[j]:
+            regions[k] = regions[k].union(regions[j].buffer(wide[j], quad_segs=8))
+    for (z0, z1, _), region, gap in zip(bands, regions, leave):
+        region = region.difference(part.buffer(gap + 0.02))
         keep = keepout(project, tool=tool, depth=z1)
         if keep is not None:
             region = region.difference(keep)
@@ -254,11 +280,9 @@ def clear_one(tp, op, sm: Stockmap, project, area) -> None:
     on = getattr(op, "holder_clear", True) and area is not None and tool.type != VBIT
     want = np.where(part, np.inf, need)
     if on and np.isfinite(want).any():
-        # Frigången får inte själv gå så djupt att colleten eller ett tjockt skaft tar i,
-        # och inte igenom materialet (ramen ska hålla ihop)
+        # Frigången får inte själv gå så djupt att colleten tar i, och inte igenom
+        # materialet (ramen ska hålla ihop)
         cap = min(tool.stickout_len() - GAP, project.stock.thickness - 1.0)
-        if tool.shank_d() > tool.diameter + 1e-6:
-            cap = min(cap, tool.flute_len())
         pl = project.model_placement
         if getattr(pl, "rotary", False):          # stångens ändar håller i hållpinnarna
             cap = min(cap, (project.stock.thickness - pl.tab) / 2 - 1.0)
@@ -281,6 +305,11 @@ def clear_one(tp, op, sm: Stockmap, project, area) -> None:
                 tp.warnings.append(
                     f"Spännhylsan (colleten) skulle ta i materialet utanför delen. Det fräses "
                     f"därför ner {depth:.1f} mm först, i början av den här bearbetningen.")
+                if w_waste > 0.05:
+                    tp.warnings.append(
+                        f"Spännhylsan (colleten) tar ändå i material utanför delen, upp till "
+                        f"{w_waste:.1f} mm, där det inte går att fräsa ner (t.ex. vid ett "
+                        "spännjärn eller en annan form). Dra ut fräsen mer.")
     if area is not None and w_part > 0.05:
         tp.warnings.append(
             f"Spännhylsan (colleten) tar i själva delen, upp till {w_part:.1f} mm. Det går inte "

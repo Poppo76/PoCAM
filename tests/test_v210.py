@@ -224,3 +224,23 @@ def test_checkbox_in_panel(lib):
     assert not w.holder_clear.isHidden() and w.holder_clear.isChecked()
     w.holder_clear.setChecked(False)
     assert op.holder_clear is False
+
+
+def test_thin_bit_with_thick_shank_can_clear_deep(lib):
+    """2 mm-fräs, 8 mm skär, 3,175 mm skaft: frigången görs bredare upptill, så att varken
+    colleten eller skaftet tar i när den fräses."""
+    model = slab(-31.0, -19.0, -19.0)
+    # Grov med en lång fräs först, sedan profilen med den korta
+    first = rough(holder_clear=False)
+    first.depth = 20
+    op = profile(depth=31)
+    op.tool_id = "flat2"
+    p = project([first, op], t=33.0)
+    tp = generate_all(p, square(), lib, model)[1]
+    op.holder_clear = False
+    n = len(generate_all(p, square(), lib, model)[1].moves)
+    hm = simulate([generate_all(p, square(), lib, model)[0], tp], p, model)
+    assert not any(h.what == "hylsa" for h in hm.holder.values()) and not hm.gouges
+    tp.moves = tp.moves[:-n]
+    assert min(m.z for m in tp.moves) < -12
+    assert not simulate([tp], p, model).holder
