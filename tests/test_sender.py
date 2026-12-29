@@ -73,8 +73,10 @@ def test_lost_usb(sender):
     sender.start(Program.from_text(text))
     wait(lambda: len(g.lines) > 20)
     g.dead = True
-    wait(lambda: not sender.connected)
-    ev = events(sender)
+    # Händelsen läggs i kön strax efter att connected blivit False: vänta på den
+    ev = []
+    wait(lambda: ev.extend(events(sender)) or any(e.kind == "disconnected" for e in ev))
+    assert not sender.connected
     lost = [e for e in ev if e.kind == "disconnected"]
     assert lost and "rad" in lost[0].text
     assert not sender.streaming
