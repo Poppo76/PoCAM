@@ -3,7 +3,16 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
-from cnccam.gui.simview import surface_shade  # noqa: E402
+pytest.importorskip("pyqtgraph.opengl")
+from cnccam.gui.simgl import surface_normals  # noqa: E402
+
+LIGHT = np.array([0.45, -0.55, 0.70]) / np.linalg.norm([0.45, -0.55, 0.70])
+
+
+def surface_shade(z, dx, dy):
+    """Ljuset på ytan från en lampa snett framifrån (1,0 = plan yta)."""
+    lam = np.maximum(surface_normals(z, dx, dy) @ LIGHT, 0)
+    return 0.55 + 0.45 * lam / LIGHT[2]
 
 
 def _hole(res=0.19, R=8.0, depth=3.0):
