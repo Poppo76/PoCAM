@@ -48,11 +48,11 @@ def test_guess_unit():
 
 def test_stock_grows_never_shrinks():
     s = Stock(width=40, height=30, thickness=3)
-    changed = stock_for_model(s, (60.2, 20, 7.3), margin=5)
+    changed = stock_for_model(s, (60.2, 20, 7.3), margin=5, grow_only=True)
     assert s.width == 71 and s.height == 30 and s.thickness == 7.5
     assert len(changed) == 2
     big = Stock(width=200, height=150, thickness=20)
-    assert stock_for_model(big, (10, 10, 5)) == []
+    assert stock_for_model(big, (10, 10, 5), grow_only=True) == []
     assert (big.width, big.height, big.thickness) == (200, 150, 20)
 
 
@@ -102,15 +102,16 @@ def test_stl_loads_true_scale_and_stock_grows(win):
     assert model_size(w.placed_model) == pytest.approx(raw, abs=1e-6)   # inte tillplattad
     assert s.width >= raw[0] and s.height >= raw[1] and s.thickness >= raw[2]
     assert w.scale_status()[0].startswith("✓ 1:1")
-    assert "Materialet gjordes större" in w.statusBar().currentMessage()
+    assert "Materialet anpassades efter modellen" in w.statusBar().currentMessage()
 
 
-def test_big_stock_is_kept(win):
+def test_big_stock_follows_model(win):
+    # Sedan 2.4.4 får materialet modellens storlek även när det var större förut
     w = win
     s = w.project.stock
     s.width, s.height, s.thickness = 250, 160, 40
     assert w.load_model_file(str(EX / "kupol.stl"))
-    assert (s.width, s.height, s.thickness) == (250, 160, 40)
+    assert (s.width, s.height, s.thickness) == (60, 60, 30)
     assert w.project.model_placement.is_true_scale()
 
 
@@ -148,8 +149,8 @@ def test_clear_loaded_stl_keeps_project(win):
     w.project.material = "plastic" if w.project.material != "plastic" else "plywood"
     mat = w.project.material
     assert w.load_model_file(str(EX / "trappa.stl"))
-    stock = (w.project.stock.width, w.project.stock.height, w.project.stock.thickness)
     w.place_text({"text": "Hej", "font": "Sans Serif", "height": 8, "bold": False})
+    stock = (w.project.stock.width, w.project.stock.height, w.project.stock.thickness)
     n_file, n_model, n_text = w._segments
     assert n_model and n_text
     text_ids = list(range(n_file + n_model, n_file + n_model + n_text))

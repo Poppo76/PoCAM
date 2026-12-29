@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QPointF, QRectF
-from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import Qt, QPointF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
                                QVBoxLayout)
@@ -63,9 +63,9 @@ def board_pixmap(board: pcb.Board, side: str, w: int = 440, h: int = 320) -> QPi
         layers.append((board.bottom, QColor(120, 144, 255, 170 if side == "both" else 230)))
     if side in ("top", "both") and board.top is not None:
         layers.append((board.top, QColor(205, 127, 50, 230)))
-    for geom, col in layers:
+    for geom, color in layers:
         p.setPen(Qt.NoPen)
-        p.setBrush(col)
+        p.setBrush(color)
         p.drawPath(_path(geom, tf))
     p.setBrush(QColor("#263238"))
     for x, y, d in board.drill.holes:

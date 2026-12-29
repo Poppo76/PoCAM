@@ -131,18 +131,23 @@ def apply_log(grid: dict, text: str) -> dict:
     return g
 
 
-def dz_at(grid: dict, x: float, y: float) -> float:
-    """Ytans höjd i (x, y) jämfört med första punkten, bilinjärt mellan punkterna."""
+def dz_many(grid: dict, x, y) -> np.ndarray:
+    """Ytans höjd i punkterna (x, y) jämfört med första punkten, bilinjärt."""
     z = np.asarray(grid["z"], float)
     nx, ny = grid["nx"], grid["ny"]
-    fx = (x - grid["x0"]) / max(grid["x1"] - grid["x0"], 1e-9) * (nx - 1)
-    fy = (y - grid["y0"]) / max(grid["y1"] - grid["y0"], 1e-9) * (ny - 1)
-    fx = min(max(fx, 0.0), nx - 1.0)
-    fy = min(max(fy, 0.0), ny - 1.0)
-    i, j = min(int(fx), nx - 2), min(int(fy), ny - 2)
+    fx = (np.asarray(x, float) - grid["x0"]) / max(grid["x1"] - grid["x0"], 1e-9) * (nx - 1)
+    fy = (np.asarray(y, float) - grid["y0"]) / max(grid["y1"] - grid["y0"], 1e-9) * (ny - 1)
+    fx = np.clip(fx, 0.0, nx - 1.0)
+    fy = np.clip(fy, 0.0, ny - 1.0)
+    i, j = np.minimum(fx.astype(int), nx - 2), np.minimum(fy.astype(int), ny - 2)
     tx, ty = fx - i, fy - j
-    return float((z[j, i] * (1 - tx) + z[j, i + 1] * tx) * (1 - ty)
-                 + (z[j + 1, i] * (1 - tx) + z[j + 1, i + 1] * tx) * ty)
+    return ((z[j, i] * (1 - tx) + z[j, i + 1] * tx) * (1 - ty)
+            + (z[j + 1, i] * (1 - tx) + z[j + 1, i + 1] * tx) * ty)
+
+
+def dz_at(grid: dict, x: float, y: float) -> float:
+    """Ytans höjd i en punkt, se ``dz_many``."""
+    return float(dz_many(grid, [x], [y])[0])
 
 
 def compensate(moves: list[Move], grid: dict, max_seg: float | None = None) -> list[Move]:
@@ -153,18 +158,18 @@ def compensate(moves: list[Move], grid: dict, max_seg: float | None = None) -> l
         sx = (grid["x1"] - grid["x0"]) / max(grid["nx"] - 1, 1)
         sy = (grid["y1"] - grid["y0"]) / max(grid["ny"] - 1, 1)
         max_seg = max(0.5, min(sx, sy) / 4)
-    out = [Move(moves[0].kind, moves[0].x, moves[0].y,
-                moves[0].z + dz_at(grid, moves[0].x, moves[0].y), moves[0].f)]
+    out = [Move(moves[0].kind, moves[0].x, moves[0].y, moves[0].z, moves[0].f)]
     for a, b in zip(moves, moves[1:]):
         n = 1
         if b.kind in (FEED, PLUNGE):
             n = max(1, int(math.ceil(math.hypot(b.x - a.x, b.y - a.y) / max_seg)))
         for k in range(1, n + 1):
             t = k / n
-            x = a.x + (b.x - a.x) * t
-            y = a.y + (b.y - a.y) * t
-            z = a.z + (b.z - a.z) * t
-            out.append(Move(b.kind, x, y, z + dz_at(grid, x, y), b.f))
+            out.append(Move(b.kind, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
+                            a.z + (b.z - a.z) * t, b.f))
+    # Alla punkter på en gång: många gånger snabbare än en i taget
+    for m, dz in zip(out, dz_many(grid, [m.x for m in out], [m.y for m in out])):
+        m.z += float(dz)
     return out
 
 

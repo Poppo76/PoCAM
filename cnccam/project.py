@@ -10,6 +10,7 @@ import uuid
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from .fileio import write_text
 from .model3d import ModelPlacement
 
 PROFILE = "profile"
@@ -27,7 +28,9 @@ OP_NAMES = {PROFILE: "Profil", POCKET: "Ficka", DRILL: "Borrning",
             CLEAR_COPPER: "Rensa koppar"}
 DIRECTION_NAMES = {"x": "Längs X", "y": "Längs Y", "xy": "Korsvis (X och sedan Y)",
                    "xw": "Linjer + höjdkurvor på branta väggar (bäst)",
-                   "w": "Bara höjdkurvor (waterline)"}
+                   "xs": "Jämn yta: linjer, korsvis på sluttningar och höjdkurvor på branta väggar",
+                   "w": "Bara höjdkurvor (waterline)",
+                   "p": "Penselbana: bara inre hörn och dalar (efter en finfräsning)"}
 OPS_3D = (ROUGH3D, FINISH3D)
 
 OUTSIDE = "outside"
@@ -41,7 +44,17 @@ ORIGIN_XY_NAMES = {
     "tl": "Övre vänstra hörnet",
     "br": "Nedre högra hörnet",
     "tr": "Övre högra hörnet",
+    "l": "Mitt på vänstra kanten",
+    "r": "Mitt på högra kanten",
+    "b": "Mitt på nedre (främre) kanten",
+    "t": "Mitt på övre (bakre) kanten",
     "c": "Mitten",
+}
+# Nollpunkten som andel av bredd/djup: (0, 0) = nedre vänstra, (1, 1) = övre högra
+ORIGIN_XY_FRAC = {
+    "bl": (0.0, 0.0), "b": (0.5, 0.0), "br": (1.0, 0.0),
+    "l": (0.0, 0.5), "c": (0.5, 0.5), "r": (1.0, 0.5),
+    "tl": (0.0, 1.0), "t": (0.5, 1.0), "tr": (1.0, 1.0),
 }
 ORIGIN_Z_NAMES = {
     "top": "Materialets ovansida",
@@ -62,17 +75,29 @@ class Stock:
     thickness: float = 6.0    # Z, mm
     origin_xy: str = "bl"     # se ORIGIN_XY_NAMES
     origin_z: str = "top"     # se ORIGIN_Z_NAMES
+    # Förskjutning från den valda punkten, mm (t.ex. 10 mm in från hörnet när
+    # hörnet är skadat eller sitter under ett spännjärn)
+    origin_dx: float = 0.0
+    origin_dy: float = 0.0
 
     def origin(self) -> tuple[float, float, float]:
         """Nollpunkten i programmets interna koordinater."""
-        ox = {"bl": 0, "tl": 0, "br": self.width, "tr": self.width, "c": self.width / 2}
-        oy = {"bl": 0, "br": 0, "tl": self.height, "tr": self.height, "c": self.height / 2}
+        fx, fy = ORIGIN_XY_FRAC.get(self.origin_xy, (0.0, 0.0))
         oz = -self.thickness if self.origin_z == "bottom" else 0.0
-        return (ox.get(self.origin_xy, 0), oy.get(self.origin_xy, 0), oz)
+        return (fx * self.width + self.origin_dx, fy * self.height + self.origin_dy, oz)
+
+    def origin_xy_text(self) -> str:
+        t = f"X0 Y0 = {ORIGIN_XY_NAMES.get(self.origin_xy, '?').lower()}"
+        if self.origin_dx or self.origin_dy:
+            f = lambda v: f"{v:+.2f}".rstrip("0").rstrip(".")
+            t += f" (förskjuten X{f(self.origin_dx)} Y{f(self.origin_dy)} mm)"
+        return t
+
+    def origin_z_text(self) -> str:
+        return f"Z0 = {ORIGIN_Z_NAMES.get(self.origin_z, '?').lower()}"
 
     def origin_text(self) -> str:
-        return (f"X0 Y0 = {ORIGIN_XY_NAMES.get(self.origin_xy, '?').lower()}, "
-                f"Z0 = {ORIGIN_Z_NAMES.get(self.origin_z, '?').lower()}")
+        return f"{self.origin_xy_text()}, {self.origin_z_text()}"
 
 
 @dataclass
@@ -137,6 +162,13 @@ class Machine:
                 (self.accel, self.accel_y, self.accel_z))
 
 
+def _known(cls, d: dict | None):
+    """Skapa ``cls`` av fälten den känner till (en projektfil från en nyare
+    version kan ha fler, och den ska ändå gå att öppna)."""
+    names = cls.__dataclass_fields__
+    return cls(**{k: v for k, v in (d or {}).items() if k in names})
+
+
 def machine_profiles() -> dict[str, Machine]:
     """Alla maskinprofiler: de inbyggda plus användarens egna (library.py)."""
     out = builtin_machine_profiles()
@@ -194,6 +226,9 @@ class Operation:
     tabs: int = 0                # antal hållflikar
     tab_width: float = 4.0
     tab_height: float = 1.0
+    # Flikavstånd (2.5): >0 = minst en flik per så här många mm längs varje kontur
+    # (stora delar får fler flikar, små minst ``tabs``). 0 = bara antalet.
+    tab_spacing: float = 0.0
     # Egna lägen för hållflikarna (x, y), dragna i ritningen. Tom = jämnt fördelade.
     tab_positions: list = field(default_factory=list)
     allowance: float = 0.0       # lämna material att finfräsa, mm
@@ -224,6 +259,11 @@ class Operation:
     # Ficka: fräs ut över materialets kanter där fickan når kanten (planing ner
     # till en nivå, t.ex. efter klick på en plan yta i 3D-modellen)
     overhang: bool = False
+    # Profil: mjuk in- och utkörning i en kvartsbåge (inget märke där fräsen går ner)
+    lead_in: bool = False
+    lead_radius: float = 0.0     # bågens radie, mm (0 = automatiskt: fräsens diameter)
+    # Ficka och profil: hörnfrigång i innerhörn, "off", "dogbone" eller "tbone"
+    corner_relief: str = "off"
     enabled: bool = True
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 
@@ -266,6 +306,14 @@ class Project:
     dowel_extra: float = 4.0   # så här djupt ner i offerskivan, mm
     probe_map: dict | None = None   # höjdkarta från sond, se probe.py
     probe_apply: bool = True
+    # Spännjärn (hinder): {"x", "y", "w", "h", "z"} i materialets koordinater
+    # (nedre vänstra hörnet = 0, 0). "z" = höjd över materialets ovansida, mm.
+    clamps: list = field(default_factory=list)
+    clamp_margin: float = 3.0       # avstånd i sidled (XY) som banorna håller, mm
+    clamp_z_margin: float = 3.0     # avstånd ovanför spännjärnen vid förflyttningar, mm
+    # Kontroll före körning (2.5): var nollpunkten (X0 Y0) ligger på maskinen,
+    # [X, Y] mm från maskinens främre vänstra ändläge. None = okänt.
+    origin_on_machine: list | None = None
 
     def probe_reference(self) -> tuple[float, float] | None:
         """Höjdkartans första punkt (där Z nollställdes när kartan mättes), i
@@ -287,14 +335,18 @@ class Project:
         return json.dumps(d, indent=2, ensure_ascii=False)
 
     def save(self, path: str | Path) -> None:
-        Path(path).write_text(self.to_json(), encoding="utf-8")
+        write_text(path, self.to_json())
 
     @staticmethod
     def load(path: str | Path) -> "Project":
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        return Project.from_json(Path(path).read_text(encoding="utf-8"))
+
+    @staticmethod
+    def from_json(text: str) -> "Project":
+        d = json.loads(text)
         p = Project()
-        p.stock = Stock(**d.get("stock", {}))
-        p.machine = Machine(**d.get("machine", {}))
+        p.stock = _known(Stock, d.get("stock"))
+        p.machine = _known(Machine, d.get("machine"))
         # Äldre projekt skrev S1000 för fullt varv på LUNYEE. Med $30=12000 (eller 10000)
         # gav det bara ca 8 % varvtal. S = varvtal fungerar för alla $30-värden.
         if p.machine.profile == "lunyee_ultra" and p.machine.s_max == 1000:
@@ -307,12 +359,13 @@ class Project:
         p.drawing_path = d.get("drawing_path", "")
         p.drawing_offset = tuple(d.get("drawing_offset", (0.0, 0.0)))
         p.model_path = d.get("model_path", "")
-        p.model_placement = ModelPlacement(**d.get("model_placement", {}))
+        p.model_placement = _known(ModelPlacement, d.get("model_placement"))
         p.material = d.get("material", "wood")
         p.texts = d.get("texts", [])
         p.operations = [Operation.from_dict(o) for o in d.get("operations", [])]
         for k in ("two_sided", "flip_axis", "dowel_d", "dowel_margin", "dowel_extra",
-                  "probe_map", "probe_apply", "pcb", "drawing_rotation"):
+                  "probe_map", "probe_apply", "pcb", "drawing_rotation",
+                  "clamps", "clamp_margin", "clamp_z_margin", "origin_on_machine"):
             if k in d:
                 setattr(p, k, d[k])
         # Tvåsidig och Runt om kan inte vara på samtidigt (äldre projekt kunde det)

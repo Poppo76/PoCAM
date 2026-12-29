@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
+from .fileio import backup_broken, write_text
 from .materials import BUILTIN_MATERIALS, MATERIALS, Material
 
 
@@ -53,7 +54,8 @@ def load_materials(path: Path | None = None) -> dict[str, Material]:
             for d in data.get("materials", []):
                 m = _material_from_dict(d)
                 user[m.key] = m
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, AttributeError):
+            backup_broken(path)          # skrivs annars över nästa gång man sparar
             user = {}
     MATERIALS.clear()
     MATERIALS.update(BUILTIN_MATERIALS)
@@ -67,8 +69,7 @@ def save_materials(materials: dict[str, Material], path: Path | None = None) -> 
     keep = [asdict(m) for k, m in materials.items()
             if k not in BUILTIN_MATERIALS or BUILTIN_MATERIALS[k] != m]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"materials": keep}, indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    write_text(path, json.dumps({"materials": keep}, indent=2, ensure_ascii=False))
     MATERIALS.clear()
     MATERIALS.update(BUILTIN_MATERIALS)
     MATERIALS.update({m["key"]: _material_from_dict(m) for m in keep})
@@ -94,11 +95,12 @@ def user_machines(path: Path | None = None) -> dict:
     if not path.exists():
         return out
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        items = json.loads(path.read_text(encoding="utf-8")).get("machines", [])
+    except (OSError, ValueError, AttributeError):
+        backup_broken(path)
         return out
     known = {f.name for f in fields(Machine)}
-    for d in data.get("machines", []):
+    for d in items:
         try:
             m = Machine(**{k: v for k, v in d.items() if k in known})
         except TypeError:
@@ -114,8 +116,7 @@ def save_machines(machines: dict, path: Path | None = None) -> None:
     builtin = builtin_machine_profiles()
     keep = [asdict(m) for k, m in machines.items() if k not in builtin or builtin[k] != m]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"machines": keep}, indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    write_text(path, json.dumps({"machines": keep}, indent=2, ensure_ascii=False))
 
 
 def clone_machine(m, taken):

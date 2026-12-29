@@ -40,9 +40,9 @@ def test_rotary_sides_depth_and_no_gouge(setup):
     for tp in tps:
         assert tp.moves
         assert min(m.z for m in tp.moves) >= lim - 1e-6
-        # Inga skär utanför modellens längd + fräsen: stångens ändar sitter kvar
+        # Inga skär utanför modellens längd + 1 mm (2.6.3) + fräsen: ändarna sitter kvar
         xs = [m.x for m in tp.moves if m.z < -0.01 and m.kind != "rapid"]
-        assert min(xs) > 35 - 20 - 3.2 and max(xs) < 35 + 20 + 3.2
+        assert min(xs) > 35 - 20 - 4.2 and max(xs) < 35 + 20 + 4.2
     # Grovfräsningen går aldrig in i den vridna modellen (kontroll i sida 2)
     pk = Project(stock=p.stock)
     pk.model_placement = replace(p.model_placement, side=1)

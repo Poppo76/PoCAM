@@ -286,8 +286,13 @@ def _rebuild(mv, ev, fmax):
             continue
         a = mv[i - 1]
         t, k, _ = ev[i]
-        f = np.minimum(np.round(b.f * k / FEED_STEP) * FEED_STEP, fmax)
-        f = np.maximum(f, FEED_STEP)
+        # Avrunda till jämna steg (färre F-byten), men lämna matningen helt orörd
+        # där faktorn är 1. Låga matningar avrundas till hela mm/min: förr blev
+        # 15 mm/min 20, och allt under 10 blev 10.
+        f = b.f * k
+        step = np.where(f < 10 * FEED_STEP, 1.0, FEED_STEP)
+        f = np.where(np.abs(k - 1.0) < 1e-9, b.f, np.maximum(np.round(f / step), 1.0) * step)
+        f = np.minimum(f, max(fmax, 1.0))
         # Dela mellan två punkter med olika matning
         cuts = [j for j in range(1, len(f)) if f[j] != f[j - 1]]
         starts = [0] + cuts
@@ -301,6 +306,7 @@ def _rebuild(mv, ev, fmax):
 
 _CACHE: "OrderedDict[str, tuple]" = OrderedDict()
 _CACHE_SIZE = 24
+_CACHE_BYTES = 150_000_000     # höjdkartorna kan vara 16 MB styck
 
 
 def adapt_feeds(toolpaths: list[Toolpath], project) -> None:
@@ -366,5 +372,6 @@ def adapt_feeds(toolpaths: list[Toolpath], project) -> None:
                 tp.moves = _rebuild(tp.moves, ev, fmax)
         tp.feed_adapted = True
         _CACHE[key] = (list(tp.moves), getattr(tp, "feed_range", None), st.hm.z.copy())
-        while len(_CACHE) > _CACHE_SIZE:
+        while len(_CACHE) > 1 and (len(_CACHE) > _CACHE_SIZE or sum(
+                e[2].nbytes for e in _CACHE.values()) > _CACHE_BYTES):
             _CACHE.popitem(last=False)

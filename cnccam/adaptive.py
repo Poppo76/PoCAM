@@ -180,7 +180,6 @@ def _longest_paths(edges, min_len: float, w_max: float) -> list[np.ndarray]:
 def spine(poly: Polygon) -> list[np.ndarray]:
     """Ungefärlig mittlinje (mediala axeln) för en smal yta, via Voronoi."""
     import shapely
-    from shapely.ops import linemerge
     w_max = poly.exterior.distance(polylabel(poly, tolerance=0.02))
     seg = max(0.03, min(0.3, w_max * 0.5))
     pts = shapely.get_coordinates(shapely.segmentize(poly.boundary, seg))

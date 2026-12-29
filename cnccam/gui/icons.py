@@ -27,6 +27,9 @@ ICONS = {
                  '<circle cx="4" cy="18" r="2" fill="{a}"/><circle cx="20" cy="6" r="2" fill="{a}"/>',
     "draw_circle": '<circle cx="12" cy="12" r="8" {S}/><circle cx="12" cy="12" r="1.8" fill="{a}"/>'
                    '<path d="M12 12h8" fill="none" stroke="{a}" stroke-width="1.6" stroke-linecap="round"/>',
+    "draw_clamp": '<rect x="3" y="9" width="18" height="6" rx="1" {S}/>'
+                  '<path d="M8 9V4M16 9V4M6 4h12" {S}/>'
+                  '<circle cx="12" cy="12" r="1.8" fill="{a}"/>',
     # --- verktygsfält
     "guide": '<path d="M12 2.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 8.8l6.1-.7z" '
              'fill="{a}" stroke="{a}" stroke-width="1.2" stroke-linejoin="round"/>',
