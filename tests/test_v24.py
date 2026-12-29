@@ -434,6 +434,8 @@ def test_no_groove_between_separate_parts(monkeypatch):
     H[(X > 4) & (X < 30) & (Y > 4) & (Y < 36)] = -5.0
     H[np.hypot(X - 56, Y - 20) <= 10] = -5.0
     monkeypatch.setitem(t3._cache, "outline", frame.union(disk))
+    # Kvar från ett Runt om-test i samma process? Bandet täcker mellanrummet.
+    monkeypatch.setitem(t3._cache, "band", None)
     tool = {t.id: t for t in default_tools()}["flat2"]
     m = Project().machine
     for d in ("xw", "w", "x"):

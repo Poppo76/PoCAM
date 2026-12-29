@@ -291,7 +291,7 @@ class OperationPanel(QWidget):
             "i en båge när varvet är klart. Då blir det inget märke på kanten där\n"
             "fräsen gick ner. Gäller utsida och insida (inte på linjen).")
         row("lead_radius", "Bågradie", self.lead_radius,
-            "Bågens radie. Automatiskt = fräsens diameter. Får bågen inte plats (t.ex. i\n"
+            "Bågens radie. Automatiskt = halva fräsens diameter. Får bågen inte plats (t.ex. i\n"
             "ett litet hål) blir den mindre, eller utelämnas.")
         row("corner_relief", "Hörnfrigång", self.corner_relief,
             "En rund fräs lämnar en radie i innerhörnen. Med hörnfrigång fräses en liten\n"

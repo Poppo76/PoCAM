@@ -1,6 +1,6 @@
 <p align="center"><img src="cnccam/gui/assets/pocam.png" width="128" alt="POcam"></p>
 
-# POcam 2.9
+# POcam 2.9.1
 
 Ett CAM-program för 3018 och andra små CNC-fräsar med GRBL. Läs in en ritning (DXF, SVG),
 en 3D-modell (STL), en bild eller ett kretskort (Gerber), välj vad som ska fräsas, simulera
@@ -13,13 +13,13 @@ material du har och vilken fräs som sitter i maskinen. Sedan räknar den ut res
 
 Python behövs inte. Allt följer med i filen.
 
-- **Windows 10 och 11:** kör `POcam-2.9-Windows-installera.exe`. Ingen administratör behövs.
+- **Windows 10 och 11:** kör `POcam-2.9.1-Windows-installera.exe`. Ingen administratör behövs.
   POcam hamnar i Start-menyn och på skrivbordet, och projektfiler (`.cncp`) öppnas med
   dubbelklick. Filen är inte signerad, så Windows kan visa "Windows skyddade datorn":
   tryck **Mer information** och sedan **Kör ändå**.
-- **Ubuntu, Linux Mint, Debian:** dubbelklicka på `pocam_2.9_amd64.deb`, eller kör
-  `sudo apt install ./pocam_2.9_amd64.deb`. Kräver Ubuntu 22.04, Mint 21, Debian 12 eller nyare.
-- **Annan Linux:** `POcam-2.9-Linux.AppImage` körs direkt utan att installeras. Gör den körbar
+- **Ubuntu, Linux Mint, Debian:** dubbelklicka på `pocam_2.9.1_amd64.deb`, eller kör
+  `sudo apt install ./pocam_2.9.1_amd64.deb`. Kräver Ubuntu 22.04, Mint 21, Debian 12 eller nyare.
+- **Annan Linux:** `POcam-2.9.1-Linux.AppImage` körs direkt utan att installeras. Gör den körbar
   (högerklicka > Egenskaper, eller `chmod +x`) och dubbelklicka.
 
 **Har du 2.8 eller äldre?** På Windows tar installationsprogrammet bort den gamla versionen. På
@@ -142,6 +142,14 @@ nollställ X, Y och Z innan du startar G-koden.
 **Ordning:** lägg hål och fickor före utskärningen, så att delen sitter fast medan de fräses.
 
 ## Funktioner
+
+Nytt i 2.9.1:
+
+- **Mindre hack i spillet vid profilfräsning.** Bågen för mjuk in- och utkörning är nu halva
+  fräsens diameter i stället för hela, om du inte själv har valt en bågradie.
+- **Bågen stannar alltid inom materialet.** Får den inte plats mot kanten görs den mindre eller
+  läggs på en annan sida av delen. Går inte det heller går fräsen ner som vanligt, och du får en
+  varning. Förr kunde bågen gå ut genom kanten, där ett spännjärn kan sitta.
 
 Nytt i 2.9:
 
@@ -504,8 +512,8 @@ Nytt i 2.3 (rena kanter, tajta hörn och spännjärn):
   glider in mot konturen i en kvartsbåge som möter väggen tangentiellt, och ut i en båge när
   varvet är klart. Då blir det inget märke på kanten där fräsen gick ner. Med *Rampa ner* på
   går nedgången längs bågen. Nya profiler har det påslaget; det finns i enkelt läge som
-  *In-/utkörning*, och bågens radie ställs in i avancerat läge (*Automatiskt* = fräsens
-  diameter). Gäller utsida och insida. Får bågen inte plats (t.ex. i ett litet hål) görs den
+  *In-/utkörning*, och bågens radie ställs in i avancerat läge (*Automatiskt* = halva
+  fräsens diameter, 2.9.1). Gäller utsida och insida. Får bågen inte plats (t.ex. i ett litet hål) görs den
   mindre, eller så går fräsen ner som vanligt och du får en varning. Bågen läggs mitt på en
   rak sida och aldrig på en hållflik.
 - **Hörnfrigång (dogbone/T-bone)** för fickor och profiler. En rund fräs lämnar alltid en radie

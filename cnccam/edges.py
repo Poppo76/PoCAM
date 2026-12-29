@@ -118,17 +118,20 @@ def insert_reliefs(ring: np.ndarray, reliefs, tol: float = 0.02) -> tuple[np.nda
 
 # ---------------------------------------------------------------------- in- och utkörning
 
-def _start_on_long_segment(ring: np.ndarray, x: float, y: float, avoid=(),
-                           avoid_r: float = 0.0) -> np.ndarray | None:
-    """Rotera en sluten ring så att den börjar mitt på en rak bit nära (x, y).
+MAX_STARTS = 24          # så många raka bitar provas innan bågen utelämnas
+
+
+def _starts_on_long_segments(ring: np.ndarray, x: float, y: float, avoid=(),
+                             avoid_r: float = 0.0):
+    """Ringen roterad så att den börjar mitt på en rak bit, den närmast (x, y) först.
 
     Bågen ska möta en rak vägg (inte ett hörn). Bland sträckorna som är minst
-    halva den längsta tas den vars mitt ligger närmast (x, y). Sträckor nära
+    halva den längsta kommer den vars mitt ligger närmast (x, y) först. Sträckor nära
     punkterna i ``avoid`` (hållflikar) hoppas över."""
     pts = ring[:-1] if np.allclose(ring[0], ring[-1]) else ring
     n = len(pts)
     if n < 2:
-        return None
+        return
     nxt = np.roll(pts, -1, axis=0)
     seg = np.hypot(*(nxt - pts).T)
     mid = (pts + nxt) / 2
@@ -140,13 +143,12 @@ def _start_on_long_segment(ring: np.ndarray, x: float, y: float, avoid=(),
         for ax, ay in avoid:
             ok &= np.hypot(mid[:, 0] - ax, mid[:, 1] - ay) > avoid_r
         if not ok.any():
-            return None
+            return
     d = np.hypot(mid[:, 0] - x, mid[:, 1] - y)
     d[~ok] = np.inf
-    i = int(np.argmin(d))
-    M = mid[i]
-    body = np.vstack([pts[i + 1:], pts[:i + 1]])
-    return np.vstack([M, body, M])
+    for i in np.argsort(d, kind="stable")[:min(int(ok.sum()), MAX_STARTS)]:
+        M = mid[i]
+        yield np.vstack([M, pts[i + 1:], pts[:i + 1], M])
 
 
 def _arc(C, R, start_vec, end_vec, n: int) -> np.ndarray:
@@ -161,14 +163,23 @@ def lead_arcs(ring: np.ndarray, R: float, waste, fits, x: float = 0.0, y: float 
 
     ``waste(punkt) -> bool`` säger om en punkt ligger på spillsidan,
     ``fits(LineString) -> bool`` om fräsen får gå där (utan att skära i delen).
-    Bågradien prövas med R, R/2 och R/4.
+    Bågradien prövas med R, R/2 och R/4, först på den närmaste raka biten och
+    sedan på de andra (t.ex. när den närmaste ligger för nära materialets kant).
 
     Returnerar (ring som börjar och slutar där bågarna möter den, båge in,
     båge ut) eller None om ingen båge får plats.
     """
-    r2 = _start_on_long_segment(ring, x, y, avoid, avoid_r)
-    if r2 is None or R <= 0:
+    if R <= 0:
         return None
+    for r2 in _starts_on_long_segments(ring, x, y, avoid, avoid_r):
+        lead = _lead_at_start(r2, R, waste, fits, n)
+        if lead is not None:
+            return lead
+    return None
+
+
+def _lead_at_start(r2: np.ndarray, R: float, waste, fits, n: int):
+    """Bågarna där ringen ``r2`` börjar, eller None om de inte får plats där."""
     M = r2[0]
     k = 1
     while k < len(r2) and np.hypot(*(r2[k] - M)) < 1e-9:
@@ -196,17 +207,26 @@ def lead_arcs(ring: np.ndarray, R: float, waste, fits, x: float = 0.0, y: float 
     return None
 
 
-def lead_guards(side_outside: bool, part_poly, center_poly, r: float):
+def lead_guards(side_outside: bool, part_poly, center_poly, r: float, bounds=None,
+                cut_r: float | None = None):
     """Funktionerna ``waste`` och ``fits`` för lead_arcs.
 
     Utsida: spillet är utanför den förskjutna konturen och bågen får inte komma
-    närmare delen än fräsradien. Insida: spillet är inuti den förskjutna ytan
+    närmare delen än ``r``. Den får inte heller gå utanför materialet ``bounds``
+    (x0, y0, x1, y1), räknat med fräsens radie ``cut_r``: där kan ett spännjärn
+    sitta. Insida: spillet är inuti den förskjutna ytan
     (där fräsens mitt får vara) och bågen måste ligga där."""
     if side_outside:
         def waste(p):
             return part_poly.distance(Point(p)) > r
 
         def fits(line):
+            if bounds is not None:
+                x0, y0, x1, y1 = line.bounds
+                m = (r if cut_r is None else cut_r) - 1e-6
+                if (x0 - m < bounds[0] or y0 - m < bounds[1]
+                        or x1 + m > bounds[2] or y1 + m > bounds[3]):
+                    return False
             return part_poly.distance(line) >= r - 0.01
     else:
         zone = center_poly.buffer(0.01)
@@ -215,5 +235,9 @@ def lead_guards(side_outside: bool, part_poly, center_poly, r: float):
             return center_poly.contains(Point(p))
 
         def fits(line):
-            return zone.covers(line)
+            # Bågens fria ände (där fräsen går ner) ska ligga en bit från väggen. I ett
+            # hål knappt större än fräsen gör den inte det, och då hjälper ingen båge.
+            free = max(center_poly.exterior.distance(Point(c))
+                       for c in (line.coords[0], line.coords[-1]))
+            return free >= 0.15 and zone.covers(line)
     return waste, fits
